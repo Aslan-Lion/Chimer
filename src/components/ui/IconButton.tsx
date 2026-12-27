@@ -24,7 +24,7 @@ export function IconButton({
       title={label}
       className={cn(
         "inline-flex items-center justify-center rounded-lg border border-transparent text-text-muted transition-colors duration-150",
-        "hover:bg-[#1c1c20] hover:text-text",
+        "hover:bg-hover hover:text-text",
         "disabled:pointer-events-none disabled:opacity-40",
         active && "border-border bg-elevated text-text",
         size === "sm" ? "h-8 w-8" : "h-9 w-9",

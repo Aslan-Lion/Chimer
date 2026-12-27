@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::display::{PresentationOptions, SessionPresentation};
+use crate::display::{DisplayMessage, PresentationOptions, SessionPresentation};
 use crate::session::state::{SessionDefinition, SessionSnapshot};
 use crate::timer::state::TimerSnapshot;
 
@@ -165,6 +165,13 @@ pub enum RemoteAction {
     TimerAbort,
     /// Configure a new timer from the remote; it is not started.
     TimerCreate { name: String, duration_ms: i64 },
+    /// Add time to, or subtract time from, the active timer. A positive
+    /// `delta_ms` adds, a negative one subtracts.
+    TimerAdjust { delta_ms: i64 },
+    /// Put one of the host's own messages on the presentation display.
+    MessageShow { message_id: String },
+    /// Take the current message off the presentation display.
+    MessageHide,
     PresetStart { preset_id: String },
     SessionStart { session_id: String },
     SessionAdvance,
@@ -183,6 +190,13 @@ impl RemoteAction {
                 name: timer_name(payload)?,
                 duration_ms: timer_duration(payload)?,
             }),
+            "timer.adjust" => Ok(RemoteAction::TimerAdjust {
+                delta_ms: timer_delta(payload)?,
+            }),
+            "message.show" => Ok(RemoteAction::MessageShow {
+                message_id: identifier(payload, "messageId")?,
+            }),
+            "message.hide" => Ok(RemoteAction::MessageHide),
             "preset.start" => Ok(RemoteAction::PresetStart {
                 preset_id: identifier(payload, "presetId")?,
             }),
@@ -206,6 +220,9 @@ impl RemoteAction {
             RemoteAction::TimerResume => DevicePermission::TimerResume,
             RemoteAction::TimerAbort => DevicePermission::TimerAbort,
             RemoteAction::TimerCreate { .. } => DevicePermission::TimerCreate,
+            RemoteAction::TimerAdjust { .. } => DevicePermission::TimerAdjust,
+            RemoteAction::MessageShow { .. } => DevicePermission::ShowMessages,
+            RemoteAction::MessageHide => DevicePermission::ShowMessages,
             RemoteAction::PresetStart { .. } => DevicePermission::PresetStart,
             RemoteAction::SessionStart { .. } => DevicePermission::SessionStart,
             RemoteAction::SessionAdvance => DevicePermission::SessionAdvance,
@@ -286,6 +303,44 @@ fn timer_duration(payload: Option<&Value>) -> ProtocolResult<i64> {
     Ok(millis)
 }
 
+/// Reads the amount a remote wants to add to, or subtract from, the active
+/// timer, in milliseconds.
+///
+/// The sign is carried by the value (positive adds), and every request is held
+/// to the same shape as the desktop control: a non-zero whole number of
+/// minutes, no larger than the timer ceiling. Anything else is refused here so
+/// the engine is never asked to apply a nonsensical adjustment.
+fn timer_delta(payload: Option<&Value>) -> ProtocolResult<i64> {
+    let missing = || ProtocolError::new("invalid-payload", "'deltaMs' is required.");
+    let millis = payload
+        .and_then(|value| value.get("deltaMs"))
+        .and_then(Value::as_i64)
+        .ok_or_else(missing)?;
+
+    if millis == 0 {
+        return Err(ProtocolError::new(
+            "invalid-payload",
+            "The adjustment must be greater than zero.",
+        ));
+    }
+    if millis.unsigned_abs() > MAX_TIMER_DURATION_MS as u64 {
+        return Err(ProtocolError::new(
+            "invalid-payload",
+            format!(
+                "An adjustment can be at most {} hours.",
+                MAX_TIMER_DURATION_MS / 3_600_000
+            ),
+        ));
+    }
+    if millis % 60_000 != 0 {
+        return Err(ProtocolError::new(
+            "invalid-payload",
+            "The adjustment must be a whole number of minutes.",
+        ));
+    }
+    Ok(millis)
+}
+
 // ---------------------------------------------------------------------------
 // Host -> remote
 // ---------------------------------------------------------------------------
@@ -346,13 +401,17 @@ pub struct RemoteSession {
 /// The part of the operator's library a remote controller needs.
 ///
 /// The library itself lives in the control window; the host publishes a mirror
-/// so a remote can list presets and sessions and *ask* for one, which the host
-/// then resolves against this same mirror.
+/// so a remote can list presets, sessions and messages and *ask* for one, which
+/// the host then resolves against this same mirror. A message travels in full
+/// because the host shows the operator's own message, byte for byte — the
+/// remote only chooses which one, and never authors one.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryMirror {
     pub presets: Vec<RemotePreset>,
     pub sessions: Vec<RemoteSession>,
+    #[serde(default)]
+    pub messages: Vec<DisplayMessage>,
 }
 
 impl LibraryMirror {
@@ -362,6 +421,10 @@ impl LibraryMirror {
 
     pub fn find_session(&self, id: &str) -> Option<&RemoteSession> {
         self.sessions.iter().find(|session| session.id == id)
+    }
+
+    pub fn find_message(&self, id: &str) -> Option<&DisplayMessage> {
+        self.messages.iter().find(|message| message.id == id)
     }
 }
 
@@ -429,6 +492,8 @@ pub enum ServerMessage {
         revision: u64,
         presets: Vec<RemotePreset>,
         sessions: Vec<RemoteSession>,
+        #[serde(default)]
+        messages: Vec<DisplayMessage>,
     },
     Snapshot {
         snapshot: HostSnapshot,
@@ -555,6 +620,66 @@ mod tests {
     }
 
     #[test]
+    fn a_remote_can_neither_create_nor_edit_a_message() {
+        // Authoring messages stays on the host: a remote may only show or hide a
+        // message the operator already owns. These verbs are therefore absent
+        // from the fixed vocabulary and are refused as unknown, whatever payload
+        // they carry.
+        let payload = json!({ "name": "Note", "text": "Hello" });
+        for action in [
+            "message.create",
+            "message.update",
+            "message.edit",
+            "message.delete",
+            "message.remove",
+        ] {
+            let error = RemoteAction::parse(action, Some(&payload)).unwrap_err();
+            assert_eq!(
+                error.code, "unknown-action",
+                "{action} must not be part of the remote vocabulary"
+            );
+        }
+    }
+
+    #[test]
+    fn a_timer_adjust_carries_a_signed_whole_minute_delta() {
+        let add = json!({ "deltaMs": 300_000 });
+        assert_eq!(
+            RemoteAction::parse("timer.adjust", Some(&add)).unwrap(),
+            RemoteAction::TimerAdjust { delta_ms: 300_000 }
+        );
+
+        let subtract = json!({ "deltaMs": -60_000 });
+        assert_eq!(
+            RemoteAction::parse("timer.adjust", Some(&subtract)).unwrap(),
+            RemoteAction::TimerAdjust { delta_ms: -60_000 }
+        );
+    }
+
+    #[test]
+    fn an_invalid_timer_adjust_is_refused() {
+        assert_eq!(
+            RemoteAction::parse("timer.adjust", None).unwrap_err().code,
+            "invalid-payload"
+        );
+
+        // Zero, sub-minute precision, a non-integer and an over-large amount are
+        // all refused before the engine ever sees them.
+        for payload in [
+            json!({ "deltaMs": 0 }),
+            json!({ "deltaMs": 30_000 }),
+            json!({ "deltaMs": 1.5 }),
+            json!({ "deltaMs": MAX_TIMER_DURATION_MS + 60_000 }),
+        ] {
+            assert_eq!(
+                RemoteAction::parse("timer.adjust", Some(&payload)).unwrap_err().code,
+                "invalid-payload",
+                "payload {payload} should be refused"
+            );
+        }
+    }
+
+    #[test]
     fn an_action_that_needs_a_payload_refuses_to_run_without_one() {
         let error = RemoteAction::parse("preset.start", None).unwrap_err();
         assert_eq!(error.code, "invalid-payload");
@@ -622,6 +747,21 @@ mod tests {
         assert_eq!(
             RemoteAction::SessionStop.permission(),
             DevicePermission::SessionStop
+        );
+        assert_eq!(
+            RemoteAction::TimerAdjust { delta_ms: 60_000 }.permission(),
+            DevicePermission::TimerAdjust
+        );
+        assert_eq!(
+            RemoteAction::MessageShow {
+                message_id: "m".to_string()
+            }
+            .permission(),
+            DevicePermission::ShowMessages
+        );
+        assert_eq!(
+            RemoteAction::MessageHide.permission(),
+            DevicePermission::ShowMessages
         );
     }
 
@@ -697,7 +837,7 @@ mod tests {
         let json = ServerMessage::Welcome {
             protocol: PROTOCOL_VERSION,
             server: ServerInfo {
-                name: "app.timer".to_string(),
+                name: "Chimer".to_string(),
                 version: "0.1.0".to_string(),
             },
             authenticated: false,
@@ -737,8 +877,52 @@ mod tests {
                 duration_ms: 60_000,
             }],
             sessions: Vec::new(),
+            messages: vec![DisplayMessage {
+                id: "m-1".to_string(),
+                name: "Time is up".to_string(),
+                text: "Time is up".to_string(),
+                font_size: 132.0,
+                color: "#F87171".to_string(),
+                background_color: None,
+                position: "center".to_string(),
+                font: "display".to_string(),
+                animation: "zoom".to_string(),
+                duration_ms: 12_000,
+            }],
         };
         assert_eq!(mirror.find_preset("p-1").map(|p| p.name.as_str()), Some("Exam"));
         assert!(mirror.find_preset("p-2").is_none());
+        assert_eq!(mirror.find_message("m-1").map(|m| m.text.as_str()), Some("Time is up"));
+        assert!(mirror.find_message("m-2").is_none());
+    }
+
+    #[test]
+    fn a_message_show_carries_a_message_id_and_a_hide_carries_none() {
+        let payload = json!({ "messageId": "msg-time-up" });
+        assert_eq!(
+            RemoteAction::parse("message.show", Some(&payload)).unwrap(),
+            RemoteAction::MessageShow {
+                message_id: "msg-time-up".to_string()
+            }
+        );
+
+        assert_eq!(
+            RemoteAction::parse("message.hide", None).unwrap(),
+            RemoteAction::MessageHide
+        );
+    }
+
+    #[test]
+    fn a_message_show_without_an_id_is_refused() {
+        assert_eq!(
+            RemoteAction::parse("message.show", None).unwrap_err().code,
+            "invalid-payload"
+        );
+
+        let empty = json!({ "messageId": "" });
+        assert_eq!(
+            RemoteAction::parse("message.show", Some(&empty)).unwrap_err().code,
+            "invalid-payload"
+        );
     }
 }

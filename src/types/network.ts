@@ -1,4 +1,5 @@
 import type {
+  DisplayMessage,
   PresentationOptions,
   SessionPresentation,
   SessionSnapshot,
@@ -36,7 +37,9 @@ export type DevicePermission =
   | "presetStart"
   | "sessionStart"
   | "sessionAdvance"
-  | "sessionStop";
+  | "sessionStop"
+  | "timerAdjust"
+  | "showMessages";
 
 /** Every permission, in the order the backend exposes them. */
 export const DEVICE_PERMISSIONS: DevicePermission[] = [
@@ -49,6 +52,8 @@ export const DEVICE_PERMISSIONS: DevicePermission[] = [
   "sessionStart",
   "sessionAdvance",
   "sessionStop",
+  "timerAdjust",
+  "showMessages",
 ];
 
 /** One network interface the host could be reached on. */
@@ -155,6 +160,8 @@ export interface RemoteSession {
 export interface LibraryMirror {
   presets: RemotePreset[];
   sessions: RemoteSession[];
+  /** The operator's messages, so a remote may only show one the host holds. */
+  messages: DisplayMessage[];
 }
 
 // ---------------------------------------------------------------------------
@@ -227,7 +234,13 @@ export type ServerMessage =
   | { type: "pairing-rejected"; requestId: string; reason: string }
   | { type: "device-updated"; role: DeviceRole; permissions: DevicePermission[] }
   | { type: "revoked"; reason: string }
-  | { type: "library"; revision: number; presets: RemotePreset[]; sessions: RemoteSession[] }
+  | {
+      type: "library";
+      revision: number;
+      presets: RemotePreset[];
+      sessions: RemoteSession[];
+      messages: DisplayMessage[];
+    }
   | { type: "snapshot"; snapshot: HostSnapshot }
   | {
       type: "state";
@@ -248,10 +261,13 @@ export const REMOTE_ACTIONS = {
   timerResume: "timer.resume",
   timerAbort: "timer.abort",
   timerCreate: "timer.create",
+  timerAdjust: "timer.adjust",
   presetStart: "preset.start",
   sessionStart: "session.start",
   sessionAdvance: "session.advance",
   sessionStop: "session.stop",
+  messageShow: "message.show",
+  messageHide: "message.hide",
 } as const;
 
 /** The permission each action requires, mirroring `RemoteAction::permission`. */
@@ -261,10 +277,13 @@ export const ACTION_PERMISSION: Record<string, DevicePermission> = {
   "timer.resume": "timerResume",
   "timer.abort": "timerAbort",
   "timer.create": "timerCreate",
+  "timer.adjust": "timerAdjust",
   "preset.start": "presetStart",
   "session.start": "sessionStart",
   "session.advance": "sessionAdvance",
   "session.stop": "sessionStop",
+  "message.show": "showMessages",
+  "message.hide": "showMessages",
 };
 
 /** Human labels for the permission editor. */
@@ -278,4 +297,6 @@ export const PERMISSION_LABELS: Record<DevicePermission, string> = {
   sessionStart: "Start a session",
   sessionAdvance: "Advance a session",
   sessionStop: "Stop a session",
+  timerAdjust: "Add or remove time",
+  showMessages: "Show display messages",
 };

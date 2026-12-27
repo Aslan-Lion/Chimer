@@ -35,7 +35,7 @@ export function RemoteDisplay() {
      * container (it declares an inline-size container), so nothing needs to
      * know the device's pixel size.
      */
-    <div className="fixed inset-0 overflow-hidden bg-[#050505]">
+    <div className="fixed inset-0 overflow-hidden bg-display">
       <DisplaySurface
         style={presentation.style}
         scene={scene}
@@ -45,7 +45,7 @@ export function RemoteDisplay() {
       {/* Quiet status chips, anchored to the corners so they never cover the
           digits in the middle, and kept clear of a notch or rounded corner. */}
       {!connected ? (
-        <div className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-10 flex max-w-[80vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#4a4120] bg-[#241f10] px-3 py-1 text-[11px] font-medium text-warning">
+        <div className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-10 flex max-w-[80vw] -translate-x-1/2 items-center gap-1.5 rounded-full border border-warning-soft-border bg-warning-soft px-3 py-1 text-[11px] font-medium text-warning">
           <WifiOff size={12} className="shrink-0" />
           <span className="truncate">Reconnecting to the host…</span>
         </div>

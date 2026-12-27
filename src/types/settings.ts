@@ -5,6 +5,9 @@ export type StartupBehaviour = "dashboard" | "restore";
 
 export type InterfaceDensity = "comfortable" | "compact";
 
+/** Interface theme. Dark is the default. */
+export type ThemeMode = "dark" | "light";
+
 export interface GeneralSettings {
   startupBehaviour: StartupBehaviour;
   defaultTimerFormat: TimerFormat;
@@ -15,6 +18,7 @@ export interface GeneralSettings {
 export interface AppearanceSettings {
   accentColor: string;
   density: InterfaceDensity;
+  theme: ThemeMode;
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   DevicePermission,
   DeviceRole,
   DeviceView,
+  DisplayMessage,
   NetworkAddress,
   NetworkError,
   NetworkStatus,
@@ -182,18 +183,20 @@ export async function disconnectDevice(connectionId: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /**
- * Publishes the operator's presets and sessions to the host's mirror.
+ * Publishes the operator's presets, sessions and messages to the host's mirror.
  *
  * The host resolves a remote's `preset.start` / `session.start` against this
- * same mirror, so a remote can only ever start something the host has. The
- * mirror is only replaced when it actually changed.
+ * same mirror, and a `message.show` against the messages here, so a remote can
+ * only ever act on something the host has. The mirror is only replaced when it
+ * actually changed.
  */
 export async function setNetworkLibrary(
   presets: RemotePreset[],
   sessions: RemoteSession[],
+  messages: DisplayMessage[],
 ): Promise<void> {
   if (!isTauriRuntime()) return;
-  return invoke("network_set_library", { presets, sessions });
+  return invoke("network_set_library", { presets, sessions, messages });
 }
 
 // ---------------------------------------------------------------------------

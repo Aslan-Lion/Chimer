@@ -1,6 +1,6 @@
 import { History as HistoryIcon, Trash2 } from "lucide-react";
 import { formatDateTime, formatDuration } from "../lib/time";
-import { clearHistory, libraryStore, removeHistoryRecord } from "../stores/libraryStore";
+import { clearHistory, historyStore, removeHistoryRecord } from "../stores/historyStore";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader } from "../components/ui/Card";
@@ -8,8 +8,8 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { IconButton } from "../components/ui/IconButton";
 
 export default function HistoryPage() {
-  const { history } = libraryStore.use();
-  const ordered = [...history].sort((a, b) => b.startedAt - a.startedAt);
+  const { records } = historyStore.use();
+  const ordered = [...records].sort((a, b) => b.startedAt - a.startedAt);
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5">
@@ -37,7 +37,7 @@ export default function HistoryPage() {
             />
           ) : (
             <div className="overflow-hidden rounded-xl border border-border">
-              <div className="grid grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_84px] gap-3 border-b border-border bg-[#141417] px-4 py-2.5 text-[11px] font-semibold tracking-[0.1em] text-text-faint uppercase">
+              <div className="grid grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_84px] gap-3 border-b border-border bg-inset px-4 py-2.5 text-[11px] font-semibold tracking-[0.1em] text-text-faint uppercase">
                 <span>Timer</span>
                 <span>Planned</span>
                 <span>Elapsed</span>

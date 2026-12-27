@@ -8,6 +8,7 @@ import type {
   DisplayTextStyle,
   DisplayThemeConfig,
   PresentationOptions,
+  TimeUpAnimation,
 } from "../types";
 import { clamp } from "./time";
 
@@ -42,6 +43,16 @@ export const DISPLAY_CORNERS: Array<{ value: DisplayCorner; label: string }> = [
 /** CSS font weights offered for the timer digits and for messages. */
 export const DISPLAY_WEIGHTS = [300, 400, 500, 600, 700, 800];
 
+export const TIME_UP_ANIMATIONS: Array<{
+  value: TimeUpAnimation;
+  label: string;
+  description: string;
+}> = [
+  { value: "subtle", label: "Subtle", description: "Gentle colour change" },
+  { value: "standard", label: "Standard", description: "One soft pulse (~0.8s)" },
+  { value: "strong", label: "Strong", description: "Three pulses with red glow (~1.2s)" },
+];
+
 /**
  * Sentinel for `DisplayThemeConfig.messageColor`.
  *
@@ -62,6 +73,9 @@ export const DEFAULT_DISPLAY_STYLE: DisplayStyle = {
     showProgressBar: true,
     showMessages: true,
     spacing: 1,
+    timerNameScale: 1,
+    overtimeScale: 1,
+    timeUpAnimation: "standard",
     align: "center",
   },
   // The digits are a monospaced tabular readout; messages are prose.
@@ -100,12 +114,24 @@ export function mergeStyle(base: DisplayStyle, patch: DisplayStylePatch): Displa
  * instead of leaving `undefined` values in the interface.
  */
 export function normaliseStyle(style: Partial<DisplayStyle> | null | undefined): DisplayStyle {
-  return mergeStyle(DEFAULT_DISPLAY_STYLE, {
+  const merged = mergeStyle(DEFAULT_DISPLAY_STYLE, {
     layout: style?.layout,
     timer: style?.timer,
     messageText: style?.messageText,
     theme: style?.theme,
   });
+  const anim = merged.layout.timeUpAnimation;
+  const timeUpAnimation: TimeUpAnimation =
+    anim === "subtle" || anim === "standard" || anim === "strong" ? anim : "standard";
+  return {
+    ...merged,
+    layout: {
+      ...merged.layout,
+      timerNameScale: safeScale(merged.layout.timerNameScale),
+      overtimeScale: safeScale(merged.layout.overtimeScale),
+      timeUpAnimation,
+    },
+  };
 }
 
 /** Deep equality of two styles, used to flag a layout as modified. */
@@ -231,7 +257,7 @@ function safeScale(scale: number): number {
  * so a configuration tuned on a 4K panel still fits a laptop screen.
  */
 export function timerFontSize(scale: number): string {
-  return `calc(clamp(88px, 16cqw, 320px) * ${safeScale(scale)})`;
+  return `calc(clamp(40px, 16cqw, 320px) * ${safeScale(scale)})`;
 }
 
 /**
@@ -241,7 +267,7 @@ export function timerFontSize(scale: number): string {
  * and the same scale — a configuration that fits the digits fits the notice.
  */
 export function timeUpFontSize(scale: number): string {
-  return `calc(clamp(48px, 9.5cqw, 220px) * ${safeScale(scale)})`;
+  return `calc(clamp(28px, 9.5cqw, 220px) * ${safeScale(scale)})`;
 }
 
 /**
@@ -265,7 +291,17 @@ export function spacingGap(spacing: number): string {
 
 /** Font size of the overtime counter and of the transition banner. */
 export function auxiliaryFontSize(): string {
-  return "clamp(15px, 1.8cqw, 38px)";
+  return "clamp(12px, 1.8cqw, 38px)";
+}
+
+/** Font size of the timer name in the Display Window. */
+export function timerNameFontSize(scale: number): string {
+  return `calc(clamp(12px, 1.8cqw, 38px) * ${safeScale(scale)})`;
+}
+
+/** Font size of the overtime counter badge in the Display Window. */
+export function overtimeFontSize(scale: number): string {
+  return `calc(clamp(12px, 1.8cqw, 38px) * 1.9 * ${safeScale(scale)})`;
 }
 
 /** Horizontal insets of the presentation surface. */

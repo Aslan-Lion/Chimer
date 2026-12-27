@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 
+use crate::display::DisplayMessage;
+
 use super::engine::{DeviceView, NetworkEngine};
 use super::model::{
     ConnectedDevice, DevicePermission, DeviceRole, NetworkAddress, NetworkError, NetworkStatus,
@@ -164,23 +166,27 @@ pub fn network_disconnect(
 // Library mirror
 // ---------------------------------------------------------------------------
 
-/// Publishes the operator's presets and sessions to the paired controllers.
+/// Publishes the operator's presets, sessions and messages to the paired
+/// controllers.
 ///
-/// The host resolves a remote's `preset.start` / `session.start` against this
-/// same mirror, so a remote can never start anything the host does not have.
-/// The mirror is only mirrored when it actually changed.
+/// The host resolves a remote's `preset.start` / `session.start` /
+/// `message.show` against this same mirror, so a remote can never start or show
+/// anything the host does not have. The mirror is only mirrored when it
+/// actually changed.
 #[tauri::command]
 pub fn network_set_library(
     engine: Engine<'_>,
     app: AppHandle,
     presets: Vec<RemotePreset>,
     sessions: Vec<RemoteSession>,
+    messages: Vec<DisplayMessage>,
 ) {
     engine.set_library(
         &app,
         LibraryMirror {
             presets,
             sessions,
+            messages,
         },
     );
 }

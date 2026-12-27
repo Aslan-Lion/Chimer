@@ -21,6 +21,8 @@ import { DisplayPreview } from "../components/display/DisplayPreview";
 import { MonitorSelector } from "../components/display/MonitorSelector";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader } from "../components/ui/Card";
+import { Select } from "../components/ui/Menu";
+import type { SelectOption } from "../components/ui/Menu";
 import { Modal } from "../components/ui/Modal";
 import { NumberField } from "../components/ui/NumberField";
 import { Toggle } from "../components/ui/Toggle";
@@ -31,6 +33,7 @@ import {
   DISPLAY_CORNERS,
   DISPLAY_WEIGHTS,
   MESSAGE_COLOR_FROM_MESSAGE,
+  TIME_UP_ANIMATIONS,
 } from "../lib/display";
 import { MESSAGE_FONTS } from "../lib/message";
 import { SOUND_OPTIONS, playSound } from "../lib/sound";
@@ -52,10 +55,13 @@ import {
 import { settingsStore, updateSettings } from "../stores/settingsStore";
 import { displayStore } from "../stores/displayStore";
 import { setPreviewMessage, uiStore } from "../stores/uiStore";
-import type { DisplayAlign, DisplayBand, DisplayCorner, DisplayTextStyle } from "../types";
-
-const SELECT_CLASS =
-  "h-10 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
+import type {
+  DisplayAlign,
+  DisplayBand,
+  DisplayCorner,
+  DisplayTextStyle,
+  TimeUpAnimation,
+} from "../types";
 
 const LABEL_CLASS = "text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase";
 
@@ -75,24 +81,18 @@ function SelectField({
   label,
   hint,
   value,
+  options,
   onChange,
-  children,
 }: {
   label: string;
   hint?: string;
   value: string;
+  options: SelectOption[];
   onChange: (value: string) => void;
-  children: ReactNode;
 }) {
   return (
     <Field label={label} hint={hint}>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        className={SELECT_CLASS}
-      >
-        {children}
-      </select>
+      <Select value={value} options={options} onChange={onChange} />
     </Field>
   );
 }
@@ -118,8 +118,8 @@ function Segmented<T extends string>({
           className={cn(
             "flex-1 rounded-[9px] px-2 py-1.5 text-[12px] font-medium capitalize transition-colors duration-150",
             value === option.value
-              ? "bg-accent/90 text-[#0B0B10]"
-              : "text-text-muted hover:bg-[#28282d] hover:text-text",
+              ? "bg-accent/90 text-on-accent"
+              : "text-text-muted hover:bg-hover hover:text-text",
           )}
         >
           {option.label}
@@ -160,7 +160,7 @@ function RangeField({
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[#26262c]"
+        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-track"
         style={{ accentColor: "var(--color-accent)" }}
       />
     </label>
@@ -220,26 +220,16 @@ function TypographyPanel({
         <SelectField
           label="Font family"
           value={value.font}
+          options={MESSAGE_FONTS}
           onChange={(font) => onChange({ font })}
-        >
-          {MESSAGE_FONTS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </SelectField>
+        />
 
         <SelectField
           label="Font weight"
           value={String(value.weight)}
+          options={DISPLAY_WEIGHTS.map((weight) => ({ value: weight, label: String(weight) }))}
           onChange={(weight) => onChange({ weight: Number(weight) })}
-        >
-          {DISPLAY_WEIGHTS.map((weight) => (
-            <option key={weight} value={weight}>
-              {weight}
-            </option>
-          ))}
-        </SelectField>
+        />
       </div>
 
       <RangeField
@@ -342,24 +332,15 @@ export default function DisplaySettingsPage() {
         />
         <div className="flex flex-col gap-4 px-5 pb-5">
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-            <SelectField label="Layout" value={selectedLayoutId} onChange={selectLayout}>
-              <optgroup label="Built-in">
-                {builtIns.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </optgroup>
-              {customs.length > 0 ? (
-                <optgroup label="Custom">
-                  {customs.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </SelectField>
+            <SelectField
+              label="Layout"
+              value={selectedLayoutId}
+              options={[
+                ...builtIns.map((entry) => ({ value: entry.id, label: entry.name, group: "Built-in" })),
+                ...customs.map((entry) => ({ value: entry.id, label: entry.name, group: "Custom" })),
+              ]}
+              onChange={selectLayout}
+            />
 
             <div className="flex flex-wrap items-end gap-2">
               <Button icon={<Save size={16} />} onClick={() => openDialog("save")}>
@@ -441,15 +422,12 @@ export default function DisplaySettingsPage() {
               label="Preview message"
               hint="The same message is pushed to the display window, using the existing presentation channel."
               value={previewMessageId ?? ""}
+              options={[
+                { value: "", label: "No message" },
+                ...messages.map((message) => ({ value: message.id, label: message.name })),
+              ]}
               onChange={(value) => setPreviewMessage(value === "" ? null : value)}
-            >
-              <option value="">No message</option>
-              {messages.map((message) => (
-                <option key={message.id} value={message.id}>
-                  {message.name}
-                </option>
-              ))}
-            </SelectField>
+            />
 
             <div className="flex flex-col gap-1.5">
               <span className={LABEL_CLASS}>Motion</span>
@@ -509,21 +487,13 @@ export default function DisplaySettingsPage() {
             </Field>
 
             <Field label="Overtime counter position">
-              <select
+              <Select
                 value={layout.overtimeCorner}
-                onChange={(event) =>
-                  patchStyle({
-                    layout: { overtimeCorner: event.currentTarget.value as DisplayCorner },
-                  })
+                options={DISPLAY_CORNERS}
+                onChange={(value) =>
+                  patchStyle({ layout: { overtimeCorner: value as DisplayCorner } })
                 }
-                className={SELECT_CLASS}
-              >
-                {DISPLAY_CORNERS.map((corner) => (
-                  <option key={corner.value} value={corner.value}>
-                    {corner.label}
-                  </option>
-                ))}
-              </select>
+              />
             </Field>
 
             <Field label="Overall alignment">
@@ -544,7 +514,43 @@ export default function DisplaySettingsPage() {
               onChange={(spacing) => patchStyle({ layout: { spacing } })}
             />
 
-            <div className="flex flex-col divide-y divide-[#2b2b31] border-t border-hairline pt-1">
+            <RangeField
+              label="Timer name size (Display Window)"
+              value={layout.timerNameScale}
+              min={0.5}
+              max={2}
+              step={0.05}
+              format={(timerNameScale) => `${Math.round(timerNameScale * 100)}%`}
+              onChange={(timerNameScale) => patchStyle({ layout: { timerNameScale } })}
+            />
+
+            <RangeField
+              label="Overtime counter size (Display Window)"
+              value={layout.overtimeScale}
+              min={0.5}
+              max={2}
+              step={0.05}
+              format={(overtimeScale) => `${Math.round(overtimeScale * 100)}%`}
+              onChange={(overtimeScale) => patchStyle({ layout: { overtimeScale } })}
+            />
+
+            <Field
+              label="Time-up animation"
+              hint="Applied when the countdown reaches zero. Reduced-motion settings suppress pulsing."
+            >
+              <Select
+                value={layout.timeUpAnimation}
+                options={TIME_UP_ANIMATIONS.map((option) => ({
+                  value: option.value,
+                  label: `${option.label} — ${option.description}`,
+                }))}
+                onChange={(value) =>
+                  patchStyle({ layout: { timeUpAnimation: value as TimeUpAnimation } })
+                }
+              />
+            </Field>
+
+            <div className="flex flex-col divide-y divide-hairline border-t border-hairline pt-1">
               <Toggle
                 checked={layout.showSessionInfo}
                 onChange={(showSessionInfo) => patchStyle({ layout: { showSessionInfo } })}
@@ -780,7 +786,7 @@ export default function DisplaySettingsPage() {
             the first time it opens.
           </p>
 
-          <div className="flex flex-col divide-y divide-[#2b2b31] border-t border-hairline pt-1 md:max-w-xl">
+          <div className="flex flex-col divide-y divide-hairline border-t border-hairline pt-1 md:max-w-xl">
             <Toggle
               checked={settings.display.startFullscreen}
               onChange={(startFullscreen) => updateSettings("display", { startFullscreen })}

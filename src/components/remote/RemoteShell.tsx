@@ -54,14 +54,14 @@ function StatusBar() {
   const { phase, connected, server, role, device, reconnectAttempt } = remoteStore.use();
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-[#0b0b0e] px-3 py-2.5 sm:px-4 sm:py-3">
+    <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border bg-panel px-3 py-2.5 sm:px-4 sm:py-3">
       <span className="flex shrink-0 items-center gap-2 text-[13px] font-semibold text-text">
         {connected ? (
           <Wifi size={15} className="text-accent" />
         ) : (
           <WifiOff size={15} className="text-text-faint" />
         )}
-        app.timer
+        Chimer
       </span>
 
       <Badge tone={PHASE_TONE[phase]}>
@@ -89,7 +89,7 @@ function Notice() {
   const { notice } = remoteStore.use();
   if (!notice) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-[#4a2020] bg-[#2a1414] px-3.5 py-3 text-[12px] leading-relaxed">
+    <div className="flex items-start gap-2.5 rounded-xl border border-danger-soft-border bg-danger-soft px-3.5 py-3 text-[12px] leading-relaxed">
       <ShieldAlert size={15} className="mt-0.5 shrink-0 text-danger" />
       <p className="text-danger">{notice.message}</p>
     </div>
@@ -106,7 +106,7 @@ export function RemoteShell({ children }: { children: ReactNode }) {
      * there for the two native windows) — without a scroll container here every
      * control below the fold would be unreachable.
      */
-    <div className="flex h-full flex-col overflow-hidden bg-[#050505] text-text">
+    <div className="flex h-full flex-col overflow-hidden bg-bg text-text">
       <StatusBar />
       {/*
        * One column on a phone, a wider single column on a tablet, and a broader
@@ -118,6 +118,9 @@ export function RemoteShell({ children }: { children: ReactNode }) {
       <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[520px] flex-col gap-4 px-3.5 py-4 sm:max-w-[640px] sm:px-4 md:max-w-[760px] md:px-5 lg:max-w-[1000px] lg:gap-5 lg:px-6 lg:py-6">
           {children}
+          <p className="px-1 text-center text-[11px] text-text-faint">
+            Trusted networks only. The local connection is not encrypted.
+          </p>
         </div>
       </main>
     </div>
@@ -174,9 +177,9 @@ export function PairingScreen({ initialCode }: { initialCode: string }) {
 
   return (
     <RemoteShell>
-      <div className="mx-auto w-full max-w-[440px] rounded-2xl border border-border bg-[#101013] p-4 sm:p-5">
+      <div className="mx-auto w-full max-w-[440px] rounded-2xl border border-border bg-panel p-4 sm:p-5">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-[#18181b] text-accent">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-accent">
             <Smartphone size={17} />
           </span>
           <div className="min-w-0">
@@ -193,7 +196,7 @@ export function PairingScreen({ initialCode }: { initialCode: string }) {
           <div
             className={cn(
               "mt-5 flex items-center gap-3 rounded-xl border px-4 py-3.5",
-              waiting ? "border-[#4a4120] bg-[#241f10]" : "border-[#3a4270] bg-[#1b1e33]",
+              waiting ? "border-warning-soft-border bg-warning-soft" : "border-accent-soft-border bg-accent-soft",
             )}
           >
             <RefreshCw
@@ -211,7 +214,7 @@ export function PairingScreen({ initialCode }: { initialCode: string }) {
               </p>
               <p className="mt-0.5 text-[12px] text-text-muted">
                 {waiting
-                  ? "The request reached the host. app.timer is waiting for the operator to approve this device — keep this page open."
+                  ? "The request reached the host. Chimer is waiting for the operator to approve this device — keep this page open."
                   : "This device is paired. The host is sending its current state…"}
               </p>
             </div>
@@ -231,7 +234,7 @@ export function PairingScreen({ initialCode }: { initialCode: string }) {
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 placeholder="000000"
-                className="h-14 w-full min-w-0 rounded-xl border border-border bg-[#18181b] text-center font-mono text-[22px] tracking-[0.3em] text-text outline-none focus:border-accent/70 sm:text-2xl sm:tracking-[0.4em]"
+                className="h-14 w-full min-w-0 rounded-xl border border-border bg-card text-center font-mono text-[22px] tracking-[0.3em] text-text outline-none focus:border-accent/70 sm:text-2xl sm:tracking-[0.4em]"
               />
             </label>
 
@@ -243,7 +246,7 @@ export function PairingScreen({ initialCode }: { initialCode: string }) {
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value.slice(0, 48))}
                 placeholder="e.g. Stage left iPad"
-                className="h-11 rounded-xl border border-border bg-[#18181b] px-3 text-[16px] text-text outline-none focus:border-accent/70"
+                className="h-11 rounded-xl border border-border bg-card px-3 text-[16px] text-text outline-none focus:border-accent/70"
               />
             </label>
 

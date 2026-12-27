@@ -5,12 +5,10 @@ import { navigateTo, setCreateTimerOpen, uiStore } from "../../stores/uiStore";
 import type { DurationParts } from "../../lib/time";
 import { fromDurationParts, toDurationParts } from "../../lib/time";
 import { Button } from "../ui/Button";
+import { Select } from "../ui/Menu";
 import { Modal } from "../ui/Modal";
 import { Toggle } from "../ui/Toggle";
 import { DurationInput } from "./DurationInput";
-
-const SELECT_CLASS =
-  "h-11 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
 
 export function CreateTimerModal() {
   const { createTimerOpen } = uiStore.use();
@@ -124,18 +122,15 @@ export function CreateTimerModal() {
           <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
             Start from a preset
           </span>
-          <select
+          <Select
             value={presetId}
-            onChange={(event) => applyPreset(event.currentTarget.value)}
-            className={SELECT_CLASS}
-          >
-            <option value="">Blank timer</option>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Blank timer" },
+              ...presets.map((preset) => ({ value: preset.id, label: preset.name })),
+            ]}
+            size="lg"
+            onChange={applyPreset}
+          />
         </label>
 
         <label className="flex flex-col gap-1.5">
@@ -161,21 +156,18 @@ export function CreateTimerModal() {
           <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
             Message preset
           </span>
-          <select
+          <Select
             value={messageId}
-            onChange={(event) => setMessageId(event.currentTarget.value)}
-            className={SELECT_CLASS}
-          >
-            <option value="">No message</option>
-            {messages.map((message) => (
-              <option key={message.id} value={message.id}>
-                {message.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "No message" },
+              ...messages.map((message) => ({ value: message.id, label: message.name })),
+            ]}
+            size="lg"
+            onChange={setMessageId}
+          />
         </label>
 
-        <div className="rounded-xl border border-border bg-[#141417] px-4 py-1">
+        <div className="rounded-xl border border-border bg-inset px-4 py-1">
           <Toggle
             checked={soundEnabled}
             onChange={setSoundEnabled}
@@ -185,7 +177,7 @@ export function CreateTimerModal() {
         </div>
 
         {error ? (
-          <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+          <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
             {error}
           </p>
         ) : null}

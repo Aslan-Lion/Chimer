@@ -1,19 +1,15 @@
 import type { MessagePreset, SessionDefinition, TimerDefinition, TimerPreset } from "../types";
+import type { HistoryRecord } from "../services/history";
 import { createStore } from "./createStore";
 import { readStorage, writeStorage } from "../lib/storage";
 import { createId } from "../lib/id";
 
 const STORAGE_KEY = "app-timer.library";
 
-export interface HistoryRecord {
-  id: string;
-  timerName: string;
-  originalDurationMs: number;
-  elapsedMs: number;
-  startedAt: number;
-  endedAt: number;
-  completed: boolean;
-}
+/** Demo record ids seeded by v1; stripped during non-destructive migration. */
+const DEMO_HISTORY_IDS = new Set(["hist-1", "hist-2", "hist-3", "hist-4"]);
+
+export type { HistoryRecord };
 
 interface LibraryState {
   timers: TimerDefinition[];
@@ -149,45 +145,6 @@ const SEED_PRESETS: TimerPreset[] = [
   },
 ];
 
-const SEED_HISTORY: HistoryRecord[] = [
-  {
-    id: "hist-1",
-    timerName: "Exam Session",
-    originalDurationMs: 90 * 60 * 1000,
-    elapsedMs: 90 * 60 * 1000,
-    startedAt: Date.now() - 3 * 3_600_000,
-    endedAt: Date.now() - 3 * 3_600_000 + 90 * 60 * 1000,
-    completed: true,
-  },
-  {
-    id: "hist-2",
-    timerName: "Workshop Break",
-    originalDurationMs: 15 * 60 * 1000,
-    elapsedMs: 12 * 60 * 1000,
-    startedAt: Date.now() - 26 * 3_600_000,
-    endedAt: Date.now() - 26 * 3_600_000 + 12 * 60 * 1000,
-    completed: false,
-  },
-  {
-    id: "hist-3",
-    timerName: "Q&A Segment",
-    originalDurationMs: 10 * 60 * 1000,
-    elapsedMs: 10 * 60 * 1000,
-    startedAt: Date.now() - 50 * 3_600_000,
-    endedAt: Date.now() - 50 * 3_600_000 + 10 * 60 * 1000,
-    completed: true,
-  },
-  {
-    id: "hist-4",
-    timerName: "Assembly",
-    originalDurationMs: 30 * 60 * 1000,
-    elapsedMs: 30 * 60 * 1000,
-    startedAt: Date.now() - 74 * 3_600_000,
-    endedAt: Date.now() - 74 * 3_600_000 + 30 * 60 * 1000,
-    completed: true,
-  },
-];
-
 const SEED_SESSIONS: SessionDefinition[] = [
   {
     id: "session-exam",
@@ -232,7 +189,7 @@ const SEED: LibraryState = {
   presets: SEED_PRESETS,
   messages: SEED_MESSAGES,
   sessions: SEED_SESSIONS,
-  history: SEED_HISTORY,
+  history: [],
 };
 
 /**
@@ -250,12 +207,13 @@ function upgradeMessage(message: MessagePreset): MessagePreset {
 }
 
 function normaliseLibrary(stored: Partial<LibraryState>): LibraryState {
+  const realHistory = (stored.history ?? []).filter((record) => !DEMO_HISTORY_IDS.has(record.id));
   return {
     timers: stored.timers ?? SEED.timers,
     presets: stored.presets ?? SEED.presets,
     messages: (stored.messages ?? SEED.messages).map(upgradeMessage),
     sessions: stored.sessions ?? SEED.sessions,
-    history: stored.history ?? SEED.history,
+    history: realHistory,
   };
 }
 
@@ -408,12 +366,22 @@ export function duplicateSession(id: string): void {
 
 /* ----------------------------------------------------------------- history */
 
-export function removeHistoryRecord(id: string): void {
-  libraryStore.set((previous) => ({
-    history: previous.history.filter((record) => record.id !== id),
-  }));
+/**
+ * Returns any non-demo history entries left in `localStorage` from a prior
+ * build without clearing them prematurely.
+ */
+export function getLegacyUserHistory(): HistoryRecord[] {
+  return libraryStore
+    .get()
+    .history.filter((record) => !DEMO_HISTORY_IDS.has(record.id));
 }
 
-export function clearHistory(): void {
-  libraryStore.set({ history: [] });
+/**
+ * Clears migrated or demo history entries from the legacy `localStorage` slot
+ * after Rust has confirmed persistence.
+ */
+export function clearLegacyUserHistory(): void {
+  if (libraryStore.get().history.length > 0) {
+    libraryStore.set({ history: [] });
+  }
 }

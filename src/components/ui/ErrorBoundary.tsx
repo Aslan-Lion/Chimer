@@ -28,7 +28,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error("[app.timer] Unhandled render error:", error, info.componentStack);
+    console.error("[Chimer] Unhandled render error:", error, info.componentStack);
   }
 
   private retry = (): void => {
@@ -42,7 +42,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div
         role="alert"
-        className="flex flex-col items-start gap-3 rounded-xl border border-[#4a2020] bg-[#2a1414] px-4 py-3 text-left"
+        className="flex flex-col items-start gap-3 rounded-xl border border-danger-soft-border bg-danger-soft px-4 py-3 text-left"
       >
         <div>
           <p className="text-[13px] font-semibold text-danger">

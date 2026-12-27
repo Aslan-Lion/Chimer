@@ -3,6 +3,7 @@ import type {
   DevicePermission,
   DeviceRole,
   DeviceView,
+  DisplayMessage,
   NetworkStatus,
   PairingCode,
   PairingRequest,
@@ -224,12 +225,13 @@ export function disconnect(connectionId: string): Promise<boolean> {
  * Publishes the operator's library to the host mirror.
  *
  * Only the ids, names and durations travel for presets; a session sends its
- * whole definition so the host can run it. A remote can therefore only ever
- * start something the host actually holds — a fabricated id is refused by the
- * engine, not by the browser.
+ * whole definition so the host can run it; a message sends the fields the
+ * display needs. A remote can therefore only ever act on something the host
+ * actually holds — a fabricated id is refused by the engine, not by the
+ * browser.
  */
 export async function publishLibrary(): Promise<void> {
-  const { presets, sessions } = libraryStore.get();
+  const { presets, sessions, messages } = libraryStore.get();
   const remotePresets: RemotePreset[] = presets.map((preset) => ({
     id: preset.id,
     name: preset.name,
@@ -241,8 +243,20 @@ export async function publishLibrary(): Promise<void> {
     stageCount: session.stages.length,
     definition: session,
   }));
+  const remoteMessages: DisplayMessage[] = messages.map((message) => ({
+    id: message.id,
+    name: message.name,
+    text: message.text,
+    fontSize: message.fontSize,
+    color: message.color,
+    backgroundColor: message.backgroundColor,
+    position: message.position,
+    font: message.font,
+    animation: message.animation,
+    durationMs: message.durationMs,
+  }));
   try {
-    await setNetworkLibrary(remotePresets, remoteSessions);
+    await setNetworkLibrary(remotePresets, remoteSessions, remoteMessages);
   } catch (cause) {
     networkStore.set({ error: toNetworkError(cause) });
   }

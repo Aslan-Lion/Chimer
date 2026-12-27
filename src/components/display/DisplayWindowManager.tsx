@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import type { DisplayMessage, PresentationOptions } from "../../types";
+import type { DisplayMessage, MessagePreset, PresentationOptions } from "../../types";
 import {
   isDesktopRuntime,
   onDisplayGeometry,
@@ -15,18 +15,20 @@ import {
   applyMonitors,
   applyWindowState,
   refreshDisplay,
+  syncDisplayMessage,
   syncPresentationOptions,
 } from "../../stores/displayStore";
 
 /**
  * Control-window bridge to the native presentation window.
  *
- * The control window is the only writer of the shared presentation state: it
- * mirrors the native window events into `displayStore` and pushes one
- * `PresentationOptions` document — the applied display style plus the message
- * currently being presented — down to Rust, which broadcasts it to the display
- * window. Rust therefore owns the presentation state as it owns the timer, and
- * the display window never holds administrative state of its own.
+ * The control window mirrors the native window events into `displayStore` and
+ * pushes presentation state down to Rust, which owns it and broadcasts it to the
+ * display window. It pushes on two channels so they never clobber one another:
+ * the chrome (timer format and style) and the presented message travel
+ * separately, so an unrelated style tweak cannot clear a message a remote has
+ * placed on screen. Rust therefore owns the presentation state as it owns the
+ * timer, and the display window never holds administrative state of its own.
  *
  * This component renders nothing; it only owns the side effects.
  */
@@ -62,37 +64,50 @@ export function DisplayWindowManager() {
     };
   }, []);
 
-  // Store -> Rust -> display window. Every field of the display style travels
-  // with the message, so changing a colour or a layout updates the open window
-  // without touching the countdown.
-  const previewMessage = messages.find((message) => message.id === previewMessageId) ?? null;
-
-  const presentation = useMemo<PresentationOptions>(() => {
-    const message: DisplayMessage | null = previewMessage
-      ? {
-          id: previewMessage.id,
-          name: previewMessage.name,
-          text: previewMessage.text,
-          fontSize: previewMessage.fontSize,
-          color: previewMessage.color,
-          backgroundColor: previewMessage.backgroundColor,
-          position: previewMessage.position,
-          font: previewMessage.font,
-          animation: previewMessage.animation,
-          durationMs: previewMessage.durationMs,
-        }
-      : null;
-
-    return {
+  // Chrome channel: the timer format and the applied style. Its `message` field
+  // is always null — Rust keeps the real message slot — so a colour, layout or
+  // format change can no longer clear a message that is on screen.
+  const chrome = useMemo<PresentationOptions>(
+    () => ({
       timerFormat: settings.general.defaultTimerFormat,
-      message,
+      message: null,
       style,
-    };
-  }, [previewMessage, settings.general.defaultTimerFormat, style]);
+    }),
+    [settings.general.defaultTimerFormat, style],
+  );
 
   useEffect(() => {
-    void syncPresentationOptions(presentation);
-  }, [presentation]);
+    void syncPresentationOptions(chrome);
+  }, [chrome]);
+
+  // Message channel: the message the operator is previewing on the Messages
+  // page. It changes only when the selection — or the message it points at —
+  // changes, so an unrelated update never replaces what a remote is showing.
+  const previewMessage = useMemo<MessagePreset | null>(
+    () => messages.find((message) => message.id === previewMessageId) ?? null,
+    [messages, previewMessageId],
+  );
+
+  useEffect(() => {
+    void syncDisplayMessage(toDisplayMessage(previewMessage));
+  }, [previewMessage]);
 
   return null;
+}
+
+/** A library message as the presentation contract expects it. */
+function toDisplayMessage(message: MessagePreset | null): DisplayMessage | null {
+  if (!message) return null;
+  return {
+    id: message.id,
+    name: message.name,
+    text: message.text,
+    fontSize: message.fontSize,
+    color: message.color,
+    backgroundColor: message.backgroundColor,
+    position: message.position,
+    font: message.font,
+    animation: message.animation,
+    durationMs: message.durationMs,
+  };
 }

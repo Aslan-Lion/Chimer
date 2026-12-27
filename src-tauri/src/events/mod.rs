@@ -54,3 +54,6 @@ pub const NETWORK_DEVICES_CHANGED: &str = "network://devices-changed";
 /// the operator decides, or when a request expires. Payload is the list of
 /// pending `PairingRequest`s.
 pub const NETWORK_PAIRING_CHANGED: &str = "network://pairing-changed";
+
+/// Emitted whenever the persisted timer/session history changes.
+pub const HISTORY_CHANGED: &str = "history://changed";

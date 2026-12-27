@@ -13,12 +13,10 @@ import { SOUND_OPTIONS, playSound } from "../../lib/sound";
 import { cn } from "../../lib/cn";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { Select } from "../ui/Menu";
 import { Modal } from "../ui/Modal";
 import { NumberField } from "../ui/NumberField";
 import { MessageSurface } from "../display/MessageSurface";
-
-const SELECT_CLASS =
-  "h-11 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
 
 const FIELD_CLASS =
   "h-11 w-full rounded-xl border border-border bg-elevated px-3 text-sm text-text outline-none transition-colors duration-150 placeholder:text-text-faint focus:border-accent/70";
@@ -204,72 +202,44 @@ export function MessageFormModal({ open, message, onClose }: MessageFormModalPro
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5">
               <span className={LABEL_CLASS}>Font</span>
-              <select
+              <Select
                 value={draft.font}
-                onChange={(event) =>
-                  patch({ font: event.currentTarget.value as MessageFont })
-                }
-                className={SELECT_CLASS}
-              >
-                {MESSAGE_FONTS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                options={MESSAGE_FONTS}
+                size="lg"
+                onChange={(value) => patch({ font: value as MessageFont })}
+              />
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className={LABEL_CLASS}>Animation</span>
-              <select
+              <Select
                 value={draft.animation}
-                onChange={(event) =>
-                  patch({ animation: event.currentTarget.value as MessageAnimation })
-                }
-                className={SELECT_CLASS}
-              >
-                {MESSAGE_ANIMATIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                options={MESSAGE_ANIMATIONS}
+                size="lg"
+                onChange={(value) => patch({ animation: value as MessageAnimation })}
+              />
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1.5">
               <span className={LABEL_CLASS}>Position</span>
-              <select
+              <Select
                 value={draft.position}
-                onChange={(event) =>
-                  patch({ position: event.currentTarget.value as MessagePosition })
-                }
-                className={SELECT_CLASS}
-              >
-                {POSITIONS.map((position) => (
-                  <option key={position} value={position}>
-                    {position}
-                  </option>
-                ))}
-              </select>
+                options={POSITIONS.map((position) => ({ value: position, label: position }))}
+                size="lg"
+                onChange={(value) => patch({ position: value as MessagePosition })}
+              />
             </label>
 
             <label className="flex flex-col gap-1.5">
               <span className={LABEL_CLASS}>Sound notification</span>
-              <select
+              <Select
                 value={draft.sound}
-                onChange={(event) =>
-                  patch({ sound: event.currentTarget.value as MessageSound })
-                }
-                className={SELECT_CLASS}
-              >
-                {SOUND_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                options={SOUND_OPTIONS}
+                size="lg"
+                onChange={(value) => patch({ sound: value as MessageSound })}
+              />
             </label>
           </div>
 
@@ -337,7 +307,7 @@ export function MessageFormModal({ open, message, onClose }: MessageFormModalPro
           </div>
 
           {error ? (
-            <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+            <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
               {error}
             </p>
           ) : null}

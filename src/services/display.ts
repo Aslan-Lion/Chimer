@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   DisplayGeometry,
+  DisplayMessage,
   DisplayWindowState,
   MonitorInfo,
   OpenDisplayOptions,
@@ -118,6 +119,20 @@ export async function setPresentationOptions(
 export async function getPresentationOptions(): Promise<PresentationOptions> {
   if (!isTauriRuntime()) return DEFAULT_PRESENTATION_OPTIONS;
   return invoke<PresentationOptions>("presentation_options");
+}
+
+/**
+ * Replaces the message presented on the display window.
+ *
+ * A separate channel from [`setPresentationOptions`] so a style or timer-format
+ * push can never clear a message a remote has put on screen: Rust keeps the
+ * message slot apart from the chrome.
+ */
+export async function setDisplayMessage(
+  message: DisplayMessage | null,
+): Promise<PresentationOptions> {
+  if (!isTauriRuntime()) return { ...DEFAULT_PRESENTATION_OPTIONS, message };
+  return invoke<PresentationOptions>("set_display_message", { message });
 }
 
 // ---------------------------------------------------------------------------

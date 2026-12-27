@@ -17,9 +17,9 @@ import type { DeviceKind, DeviceRole } from "../../types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card, CardHeader } from "../ui/Card";
+import { Select } from "../ui/Menu";
 import { NumberField } from "../ui/NumberField";
 import { Toggle } from "../ui/Toggle";
-import { cn } from "../../lib/cn";
 import {
   approveRequest,
   forgetPairing,
@@ -31,9 +31,6 @@ import {
   stopServer,
 } from "../../stores/networkStore";
 
-const SELECT_CLASS =
-  "h-10 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
-
 const DEFAULT_PORT = 8722;
 const MIN_PORT = 1024;
 
@@ -42,7 +39,7 @@ const ERROR_GUIDANCE: Record<string, string> = {
   "invalid-port": `Ports below ${MIN_PORT} need administrator rights. Use ${MIN_PORT} or above.`,
   "port-in-use": "Another program is using this port. Choose a different one.",
   "permission-denied":
-    "Windows blocked the port. Try one above 1024, or allow app.timer through Windows Firewall.",
+    "Windows blocked the port. Try one above 1024, or allow Chimer through Windows Firewall.",
   "address-unavailable": "That interface is no longer available. Refresh and pick another.",
   "no-address": "No usable network interface was found. Join a Wi-Fi or Ethernet network first.",
 };
@@ -123,7 +120,7 @@ export function NetworkingSettingsCard() {
         icon={running ? <Wifi size={16} /> : <WifiOff size={16} />}
         eyebrow="Networking"
         title="Local network server"
-        subtitle="Let phones, tablets and other computers on this Wi-Fi control or view app.timer."
+        subtitle="Let phones, tablets and other computers on this Wi-Fi control or view Chimer."
         action={
           <Badge tone={running ? "success" : "neutral"}>
             {running ? "Running" : "Stopped"}
@@ -132,7 +129,7 @@ export function NetworkingSettingsCard() {
       />
 
       <div className="flex flex-col gap-5 px-5 pb-5">
-        <div className="rounded-xl border border-border bg-[#141417] px-4">
+        <div className="rounded-xl border border-border bg-inset px-4">
           <Toggle
             checked={running}
             disabled={busy || !portValid}
@@ -142,8 +139,12 @@ export function NetworkingSettingsCard() {
           />
         </div>
 
+        <p className="rounded-xl border border-warning-soft-border bg-warning-soft px-3.5 py-2.5 text-[12px] text-warning">
+          Trusted networks only. The local connection is not encrypted.
+        </p>
+
         {error ? (
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#4a2020] bg-[#2a1414] px-3.5 py-3">
+          <div className="flex items-start gap-2.5 rounded-xl border border-danger-soft-border bg-danger-soft px-3.5 py-3">
             <ShieldAlert size={15} className="mt-0.5 shrink-0 text-danger" />
             <div className="min-w-0 text-[12px] leading-relaxed">
               <p className="font-medium text-danger">{error.message}</p>
@@ -165,25 +166,22 @@ export function NetworkingSettingsCard() {
             <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
               Network interface
             </span>
-            <select
+            <Select
               value={addressChoice}
+              options={[
+                { value: "auto", label: "Automatic (best local address)" },
+                ...addresses.map((option) => ({
+                  value: option.address,
+                  label: `${option.address}${option.label ? ` · ${option.label}` : ""}${option.isVirtual ? " (virtual)" : ""}`,
+                })),
+              ]}
               disabled={running}
-              onChange={(event) => setAddressChoice(event.currentTarget.value)}
-              className={cn(SELECT_CLASS, running && "opacity-60")}
-            >
-              <option value="auto">Automatic (best local address)</option>
-              {addresses.map((option) => (
-                <option key={option.address} value={option.address}>
-                  {option.address}
-                  {option.label ? ` · ${option.label}` : ""}
-                  {option.isVirtual ? " (virtual)" : ""}
-                </option>
-              ))}
-            </select>
+              onChange={setAddressChoice}
+            />
           </label>
 
           <div className="flex items-end">
-            <div className="w-full rounded-xl border border-border bg-[#141417] px-4">
+            <div className="w-full rounded-xl border border-border bg-inset px-4">
               <Toggle
                 checked={bindAll}
                 disabled={running}
@@ -267,7 +265,7 @@ export function NetworkingSettingsCard() {
                * lives in a box whose size it is told to fill, so the two can
                * never overlap however narrow the panel gets.
                */
-              <div className="mt-4 flex flex-col gap-4 rounded-xl border border-border bg-[#141417] p-4">
+              <div className="mt-4 flex flex-col gap-4 rounded-xl border border-border bg-inset p-4">
                 <div className="text-center">
                   <p className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
                     Pairing code
@@ -282,17 +280,25 @@ export function NetworkingSettingsCard() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    size="sm"
-                    icon={copied ? <Check size={14} /> : <Copy size={14} />}
-                    onClick={() => void copyUrl()}
+                <div className="flex flex-col items-center gap-2">
+                  <p
+                    data-selectable
+                    className="max-w-full rounded-lg border border-border bg-elevated px-3 py-1.5 text-center font-mono text-[12px] break-all text-text-muted"
                   >
-                    {copied ? "Copied" : "Copy link"}
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={forgetPairing}>
-                    Hide
-                  </Button>
+                    {pairing.url}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      size="sm"
+                      icon={copied ? <Check size={14} /> : <Copy size={14} />}
+                      onClick={() => void copyUrl()}
+                    >
+                      {copied ? "Copied" : "Copy link"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={forgetPairing}>
+                      Hide
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="mx-auto w-full max-w-[260px]">
@@ -364,7 +370,7 @@ export function NetworkingSettingsCard() {
           </div>
         ) : (
           <p className="border-t border-border pt-4 text-[12px] text-text-faint">
-            Start the server to generate a pairing code. Everything else in app.timer keeps working
+            Start the server to generate a pairing code. Everything else in Chimer keeps working
             while networking is off.
           </p>
         )}

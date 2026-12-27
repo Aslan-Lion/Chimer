@@ -15,7 +15,7 @@ export function ProgressBar({ progress, className, trackStyle, barStyle }: Progr
 
   return (
     <div
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-[#26262c]", className)}
+      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-track", className)}
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}

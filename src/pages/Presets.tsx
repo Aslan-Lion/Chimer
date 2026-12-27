@@ -14,6 +14,7 @@ import {
   updatePreset,
 } from "../stores/libraryStore";
 import { startNewTimer } from "../stores/timerStore";
+import { navigateTo } from "../stores/uiStore";
 
 export default function PresetsPage() {
   const { presets, messages } = libraryStore.use();
@@ -26,6 +27,13 @@ export default function PresetsPage() {
   const openEditor = (preset: TimerPreset | null) => {
     setEditing(preset);
     setFormOpen(true);
+  };
+
+  const startPreset = async (preset: TimerPreset) => {
+    updatePreset(preset.id, { lastUsedAt: Date.now() });
+    if (await startNewTimer(preset.name, preset.durationMs)) {
+      navigateTo("dashboard");
+    }
   };
 
   const ordered = [...presets].sort((a, b) => {
@@ -64,10 +72,7 @@ export default function PresetsPage() {
               key={preset.id}
               preset={preset}
               messageName={messageName(preset.defaultMessageId)}
-              onStart={() => {
-                updatePreset(preset.id, { lastUsedAt: Date.now() });
-                void startNewTimer(preset.name, preset.durationMs);
-              }}
+              onStart={() => void startPreset(preset)}
               onFavourite={() => togglePresetFavourite(preset.id)}
               onDuplicate={() => duplicatePreset(preset.id)}
               onEdit={() => openEditor(preset)}

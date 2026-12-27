@@ -8,8 +8,8 @@ use serde::Serialize;
 use tauri::AppHandle;
 
 use crate::display::{
-    self, DisplayWindowState, MonitorDescriptor, OpenDisplayOptions, PresentationOptions,
-    SessionPresentation,
+    self, DisplayMessage, DisplayWindowState, MonitorDescriptor, OpenDisplayOptions,
+    PresentationOptions, SessionPresentation,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -25,7 +25,7 @@ pub struct AppInfo {
 #[tauri::command]
 pub fn app_info() -> AppInfo {
     AppInfo {
-        name: "app.timer".to_string(),
+        name: "Chimer".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         runtime: "tauri-2".to_string(),
     }
@@ -137,6 +137,16 @@ pub fn set_presentation_options(
     options: PresentationOptions,
 ) -> PresentationOptions {
     display::set_presentation_options(&app, options)
+}
+
+/// Replaces the message presented on the display window, leaving the timer
+/// format and display style untouched.
+#[tauri::command]
+pub fn set_display_message(
+    app: AppHandle,
+    message: Option<DisplayMessage>,
+) -> PresentationOptions {
+    display::set_display_message(&app, message)
 }
 
 /// Reads the last presentation options pushed by the control window.

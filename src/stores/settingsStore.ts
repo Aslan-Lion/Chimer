@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   appearance: {
     accentColor: "#8B9DFF",
     density: "comfortable",
+    theme: "dark",
   },
   display: {
     defaultMonitorKey: null,
@@ -52,6 +53,14 @@ function mergeSettings(stored: Partial<AppSettings>): AppSettings {
   const adjustmentMinutes = stored.general?.timerAdjustmentMinutes;
   const allowedAdjustmentMinutes = [1, 2, 5, 10, 15, 30, 60];
 
+  // A stored theme from an unknown value (or none at all) falls back to dark
+  // rather than reaching the DOM as an unrecognised `data-theme`.
+  const storedTheme = stored.appearance?.theme;
+  const theme =
+    storedTheme === "light" || storedTheme === "dark"
+      ? storedTheme
+      : DEFAULT_SETTINGS.appearance.theme;
+
   return {
     general: {
       ...DEFAULT_SETTINGS.general,
@@ -63,7 +72,7 @@ function mergeSettings(stored: Partial<AppSettings>): AppSettings {
           ? adjustmentMinutes
           : DEFAULT_SETTINGS.general.timerAdjustmentMinutes,
     },
-    appearance: { ...DEFAULT_SETTINGS.appearance, ...stored.appearance },
+    appearance: { ...DEFAULT_SETTINGS.appearance, ...stored.appearance, theme },
     display: {
       defaultMonitorKey:
         stored.display?.defaultMonitorKey ?? DEFAULT_SETTINGS.display.defaultMonitorKey,

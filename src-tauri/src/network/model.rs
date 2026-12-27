@@ -77,11 +77,16 @@ impl DeviceRole {
 
     /// Permissions a freshly paired device of this role starts with.
     ///
-    /// A controller is granted the full set; the operator can then narrow it.
-    /// A display is granted nothing, because it never issues commands.
+    /// A controller is granted the baseline set ([`DevicePermission::controller_defaults`]);
+    /// the operator can then widen or narrow it. A display is granted nothing,
+    /// because it never issues commands.
+    ///
+    /// This is deliberately *not* [`DevicePermission::all`]: the newer, more
+    /// sensitive capabilities are opt-in, so pairing a device never silently
+    /// grants them (decision D-08).
     pub fn default_permissions(self) -> Vec<DevicePermission> {
         match self {
-            DeviceRole::Controller => DevicePermission::all().to_vec(),
+            DeviceRole::Controller => DevicePermission::controller_defaults().to_vec(),
             DeviceRole::Display => Vec::new(),
         }
     }
@@ -101,10 +106,41 @@ pub enum DevicePermission {
     SessionStart,
     SessionAdvance,
     SessionStop,
+    /// Add time to, or subtract time from, the active timer's remaining time
+    /// without changing any other part of its state.
+    TimerAdjust,
+    /// Show or hide a message on the presentation display.
+    ShowMessages,
 }
 
 impl DevicePermission {
+    /// Every permission, in the order the operator interface lists them.
+    ///
+    /// This is the vocabulary the permission editor may grant, so it includes
+    /// the opt-in capabilities. It is *not* the set a freshly paired controller
+    /// receives — see [`DevicePermission::controller_defaults`].
     pub fn all() -> &'static [DevicePermission] {
+        &[
+            DevicePermission::TimerStart,
+            DevicePermission::TimerPause,
+            DevicePermission::TimerResume,
+            DevicePermission::TimerAbort,
+            DevicePermission::TimerCreate,
+            DevicePermission::PresetStart,
+            DevicePermission::SessionStart,
+            DevicePermission::SessionAdvance,
+            DevicePermission::SessionStop,
+            DevicePermission::TimerAdjust,
+            DevicePermission::ShowMessages,
+        ]
+    }
+
+    /// The baseline permissions a controller is granted when it first pairs.
+    ///
+    /// The opt-in capabilities (`TimerAdjust`, `ShowMessages`) are withheld:
+    /// the operator must grant them deliberately, so pairing a device never
+    /// widens what it can do without the operator saying so (decision D-08).
+    pub fn controller_defaults() -> &'static [DevicePermission] {
         &[
             DevicePermission::TimerStart,
             DevicePermission::TimerPause,
@@ -129,6 +165,8 @@ impl DevicePermission {
             DevicePermission::SessionStart => "sessionStart",
             DevicePermission::SessionAdvance => "sessionAdvance",
             DevicePermission::SessionStop => "sessionStop",
+            DevicePermission::TimerAdjust => "timerAdjust",
+            DevicePermission::ShowMessages => "showMessages",
         }
     }
 
@@ -144,6 +182,8 @@ impl DevicePermission {
             DevicePermission::SessionStart => "start a session",
             DevicePermission::SessionAdvance => "advance a session",
             DevicePermission::SessionStop => "stop a session",
+            DevicePermission::TimerAdjust => "adjust a timer's remaining time",
+            DevicePermission::ShowMessages => "show display messages",
         }
     }
 }

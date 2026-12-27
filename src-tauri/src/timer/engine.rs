@@ -22,7 +22,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
+
+use crate::history::HistoryEngine;
 
 use super::events;
 use super::persistence;
@@ -69,15 +71,23 @@ impl TimerEngine {
             return;
         };
 
+        let mut recovered_completion = false;
         if let Some(record) = persistence::load(&path) {
+            let was_running = record.status == TimerStatus::Running;
             let now = Instant::now();
             let restored = TimerMachine::restore(record, now, wall_now_ms());
+            recovered_completion = was_running && restored.status() == TimerStatus::Completed;
             *self.machine() = restored;
         }
 
         *self.store() = Some(path);
 
         let snapshot = self.current();
+        if recovered_completion {
+            if let Some(history) = app.try_state::<HistoryEngine>() {
+                history.record_completed(app, &snapshot);
+            }
+        }
         events::emit_state(app, &snapshot);
     }
 
@@ -139,12 +149,14 @@ impl TimerEngine {
         self.apply(app, move |machine, now, wall| machine.adjust(delta_ms, now, wall))
     }
 
-    /// Current authoritative snapshot, without broadcasting.
+    /// Current authoritative snapshot, without broadcasting or settling.
     ///
-    /// Used to answer a window that has explicitly asked for the latest state —
-    /// most importantly the display window when it opens.
+    /// Used to answer a window or remote read without stealing the one-time
+    /// completion transition from [`Self::tick`] / [`Self::apply`].
     pub fn current(&self) -> TimerSnapshot {
-        self.refresh().0
+        let now = Instant::now();
+        let wall = wall_now_ms();
+        self.machine().settled_snapshot(now, wall)
     }
 
     /// Background heartbeat.
@@ -164,6 +176,9 @@ impl TimerEngine {
             events::emit_state(app, &snapshot);
             if completed {
                 events::emit_completed(app, &snapshot);
+                if let Some(history) = app.try_state::<HistoryEngine>() {
+                    history.record_completed(app, &snapshot);
+                }
             }
         }
     }
@@ -193,6 +208,9 @@ impl TimerEngine {
                 if before.status == TimerStatus::Running && after.status == TimerStatus::Completed {
                     events::emit_state(app, &after);
                     events::emit_completed(app, &after);
+                    if let Some(history) = app.try_state::<HistoryEngine>() {
+                        history.record_completed(app, &after);
+                    }
                 }
                 return Err(error);
             }
@@ -200,6 +218,13 @@ impl TimerEngine {
         events::emit_state(app, &snapshot);
         if completed {
             events::emit_completed(app, &snapshot);
+            if let Some(history) = app.try_state::<HistoryEngine>() {
+                history.record_completed(app, &snapshot);
+            }
+        } else if before.status != TimerStatus::Stopped && snapshot.status == TimerStatus::Stopped {
+            if let Some(history) = app.try_state::<HistoryEngine>() {
+                history.record_stopped(app, &snapshot, None);
+            }
         }
         Ok(snapshot)
     }
@@ -455,6 +480,35 @@ mod tests {
             persistence::load(&path).unwrap().status,
             TimerStatus::Completed
         );
+
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn reading_current_past_deadline_does_not_swallow_heartbeat_completion() {
+        let path = scratch("current-no-swallow");
+        let engine = engine_at(path.clone());
+
+        engine
+            .transact(|machine, _now, wall| machine.create("Short".to_string(), 20, wall))
+            .unwrap();
+        engine.transact(|machine, now, wall| machine.start(now, wall)).unwrap();
+
+        std::thread::sleep(Duration::from_millis(60));
+
+        // A concurrent read sees Completed immediately...
+        let viewed = engine.current();
+        assert_eq!(viewed.status, TimerStatus::Completed);
+        assert_eq!(viewed.remaining_ms, 0);
+
+        // ...yet the heartbeat still observes the settlement edge once so
+        // completion broadcasts and history recording still fire.
+        let (settled, completed) = engine.refresh();
+        assert!(completed);
+        assert_eq!(settled.status, TimerStatus::Completed);
+
+        let (_again, completed_again) = engine.refresh();
+        assert!(!completed_again);
 
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }

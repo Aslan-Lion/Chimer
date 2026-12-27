@@ -223,6 +223,13 @@ struct NetworkInner {
     /// separate (`m7-e2e-security-design.md` §12.5).
     online_pairing: PairingRegistry,
     online_pairing_limiter: RateLimiter,
+    /// Route bookkeeping for the online transport (`m7-online-networking.md`
+    /// §5.1). Maps a relay route identifier to the engine connection carrying
+    /// it, so an inbound tunnel frame can be matched to the virtual
+    /// [`Connection`] the online engine registered for it. Entries are created
+    /// by [`NetworkEngine::register_tunnel_connection`] and dropped by
+    /// [`NetworkEngine::tunnel_connection_closed`]; never persisted.
+    online_routes: HashMap<String, String>,
     command_limiter: RateLimiter,
     /// Recently executed command ids, per device, so a retry is answered from
     /// the cache instead of being run a second time.
@@ -270,6 +277,7 @@ impl Default for NetworkInner {
             pairing_limiter: RateLimiter::new(),
             online_pairing: PairingRegistry::new(),
             online_pairing_limiter: RateLimiter::new(),
+            online_routes: HashMap::new(),
             command_limiter: RateLimiter::new(),
             command_memory: HashMap::new(),
             connections: HashMap::new(),
@@ -522,6 +530,7 @@ impl NetworkEngine {
             inner.pairing_limiter.clear();
             inner.online_pairing.clear();
             inner.online_pairing_limiter.clear();
+            inner.online_routes.clear();
             inner.command_limiter.clear();
             inner.command_memory.clear();
             inner.online_offer = None;
@@ -884,9 +893,14 @@ impl NetworkEngine {
     /// message before it reaches the relay; nothing here hands application
     /// bytes to the peer, and no path reaches [`NetworkEngine::handle_message`]
     /// until that engine has completed the mandatory handshake.
+    ///
+    /// `route` is the relay's identifier for the opened route; it is recorded
+    /// in `online_routes` so an inbound tunnel frame can be resolved back to
+    /// this connection.
     pub(crate) fn register_tunnel_connection(
         &self,
         app: &AppHandle,
+        route: &str,
         peer_label: &str,
         user_agent: &str,
     ) -> Result<TunnelConnection, String> {
@@ -901,6 +915,9 @@ impl NetworkEngine {
                     "The host has reached its limit of {MAX_CONNECTIONS} connections."
                 ));
             }
+            inner
+                .online_routes
+                .insert(route.to_string(), connection_id.clone());
             inner.connections.insert(
                 connection_id.clone(),
                 Connection {
@@ -938,6 +955,11 @@ impl NetworkEngine {
     /// drops; it is the tunnel-side equivalent of a LAN reader thread noticing
     /// its socket failed.
     pub(crate) fn tunnel_connection_closed(&self, app: &AppHandle, connection_id: &str) {
+        {
+            let mut inner = self.inner();
+            // Forget every route this connection carried.
+            inner.online_routes.retain(|_, cid| cid != connection_id);
+        }
         self.drop_connection(app, connection_id);
     }
 
@@ -949,7 +971,7 @@ impl NetworkEngine {
     /// this again replaces the previous offer; the old code is released from the
     /// registry (but any pending request that already claimed it still lives in
     /// `pending_online`).
-    pub fn issue_online_pairing(
+    pub fn online_pairing_code(
         &self,
         host_id: &str,
         host_name: &str,
@@ -1286,6 +1308,7 @@ impl NetworkEngine {
                 revision,
                 presets: inner.library.presets.clone(),
                 sessions: inner.library.sessions.clone(),
+                messages: inner.library.messages.clone(),
             }
         };
         for sender in targets {
@@ -1722,7 +1745,7 @@ impl NetworkEngine {
                     ServerMessage::Welcome {
                         protocol: PROTOCOL_VERSION,
                         server: ServerInfo {
-                            name: "app.timer".to_string(),
+                            name: "Chimer".to_string(),
                             version: env!("CARGO_PKG_VERSION").to_string(),
                         },
                         authenticated,
@@ -1937,7 +1960,7 @@ impl NetworkEngine {
             ServerMessage::Welcome {
                 protocol: PROTOCOL_VERSION,
                 server: ServerInfo {
-                    name: "app.timer".to_string(),
+                    name: "Chimer".to_string(),
                     version: env!("CARGO_PKG_VERSION").to_string(),
                 },
                 authenticated: true,
@@ -2145,6 +2168,38 @@ impl NetworkEngine {
                     .map(|_| ())
                     .map_err(rejected)
             }
+            RemoteAction::TimerAdjust { delta_ms } => {
+                // Add/remove time goes through the same authoritative engine the
+                // desktop control uses, so the state machine decides whether the
+                // adjustment is legal (a running or paused timer can be adjusted;
+                // an idle or stopped one is refused by the engine itself).
+                let timer = require_timer(app)?;
+                timer.adjust(app, *delta_ms).map(|_| ()).map_err(rejected)
+            }
+            RemoteAction::MessageShow { message_id } => {
+                // A remote may only show a message the operator already owns, so
+                // it is resolved against the mirror the host published — never
+                // taken from the wire. It is then placed through the single
+                // Rust-owned message setter, which owns that slot, so an
+                // unrelated control-window style push cannot clear it while it
+                // is on screen.
+                let message = {
+                    let inner = self.inner();
+                    inner
+                        .library
+                        .find_message(message_id)
+                        .cloned()
+                        .ok_or_else(|| {
+                            ProtocolError::new("unknown-message", "That message is not available on the host.")
+                        })?
+                };
+                display::set_display_message(app, Some(message));
+                Ok(())
+            }
+            RemoteAction::MessageHide => {
+                display::set_display_message(app, None);
+                Ok(())
+            }
             RemoteAction::PresetStart { preset_id } => {
                 let preset = {
                     let inner = self.inner();
@@ -2221,6 +2276,7 @@ impl NetworkEngine {
             revision: library_revision,
             presets: library.presets,
             sessions: library.sessions,
+            messages: library.messages,
         });
     }
 

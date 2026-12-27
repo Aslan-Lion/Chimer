@@ -14,6 +14,7 @@ import {
   removeSession,
 } from "../stores/libraryStore";
 import { sessionStore, startSession } from "../stores/sessionStore";
+import { navigateTo } from "../stores/uiStore";
 
 export default function SessionsPage() {
   const { sessions, messages } = libraryStore.use();
@@ -44,6 +45,12 @@ export default function SessionsPage() {
   const openEditor = (session: SessionDefinition | null) => {
     setEditing(session);
     setFormOpen(true);
+  };
+
+  const start = async (definition: SessionDefinition) => {
+    if (await startSession(resolveMessages(definition))) {
+      navigateTo("dashboard");
+    }
   };
 
   const runningId = snapshot?.sessionId ?? null;
@@ -81,7 +88,7 @@ export default function SessionsPage() {
               key={session.id}
               session={session}
               running={session.id === runningId}
-              onStart={() => void startSession(resolveMessages(session))}
+              onStart={() => void start(session)}
               onEdit={() => openEditor(session)}
               onDuplicate={() => duplicateSession(session.id)}
               onDelete={() => removeSession(session.id)}
@@ -97,7 +104,7 @@ export default function SessionsPage() {
           setFormOpen(false);
           setEditing(null);
         }}
-        onStart={(session) => void startSession(resolveMessages(session))}
+        onStart={(session) => void start(session)}
       />
     </div>
   );

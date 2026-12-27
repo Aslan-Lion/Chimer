@@ -45,7 +45,7 @@ export function NumberField({
           }}
           className={cn(
             "h-11 w-full rounded-xl border border-border bg-elevated px-3 font-mono text-[15px] tabnum text-text",
-            "transition-colors duration-150 outline-none focus:border-accent/70 focus:bg-[#1d1d22]",
+            "transition-colors duration-150 outline-none focus:border-accent/70 focus:bg-hover",
           )}
         />
         {suffix ? (

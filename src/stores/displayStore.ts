@@ -1,5 +1,6 @@
 import type {
   DisplayGeometry,
+  DisplayMessage,
   DisplayWindowState,
   MonitorInfo,
   PresentationOptions,
@@ -229,6 +230,22 @@ export async function syncPresentationOptions(options: PresentationOptions): Pro
   if (!api.isDesktopRuntime()) return;
   try {
     await api.setPresentationOptions(options);
+  } catch (cause) {
+    displayStore.set({ error: describe(cause) });
+  }
+}
+
+/**
+ * Pushes the message to present to Rust, which broadcasts it.
+ *
+ * Kept apart from [`syncPresentationOptions`]: the chrome (timer format and
+ * style) and the message travel on separate channels, so an unrelated style
+ * update cannot clear a message a remote has placed on screen.
+ */
+export async function syncDisplayMessage(message: DisplayMessage | null): Promise<void> {
+  if (!api.isDesktopRuntime()) return;
+  try {
+    await api.setDisplayMessage(message);
   } catch (cause) {
     displayStore.set({ error: describe(cause) });
   }

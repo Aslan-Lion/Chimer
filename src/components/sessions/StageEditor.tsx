@@ -12,12 +12,10 @@ import { formatCompactDuration, fromDurationParts, toDurationParts } from "../..
 import { createId } from "../../lib/id";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
+import { Select } from "../ui/Menu";
 import { NumberField } from "../ui/NumberField";
 import { Toggle } from "../ui/Toggle";
 import { DurationInput } from "../timer/DurationInput";
-
-const SELECT_CLASS =
-  "h-11 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
 
 const FIELD_CLASS =
   "h-11 w-full rounded-xl border border-border bg-elevated px-3 text-sm text-text outline-none transition-colors duration-150 placeholder:text-text-faint focus:border-accent/70";
@@ -204,7 +202,7 @@ export function StageEditor({
   };
 
   return (
-    <div className="rounded-[14px] border border-border bg-[#141417] p-4">
+    <div className="rounded-[14px] border border-border bg-inset p-4">
       <div className="mb-3 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border bg-elevated font-mono text-[12px] text-text-muted">
@@ -261,18 +259,15 @@ export function StageEditor({
 
         <label className="flex flex-col gap-1.5">
           <span className={LABEL_CLASS}>Start from a timer preset</span>
-          <select
+          <Select
             value={presetId}
-            onChange={(event) => applyPreset(event.currentTarget.value)}
-            className={SELECT_CLASS}
-          >
-            <option value="">Custom stage</option>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Custom stage" },
+              ...presets.map((preset) => ({ value: preset.id, label: preset.name })),
+            ]}
+            size="lg"
+            onChange={applyPreset}
+          />
         </label>
 
         <DurationInput
@@ -282,18 +277,15 @@ export function StageEditor({
 
         <label className="flex flex-col gap-1.5">
           <span className={LABEL_CLASS}>Message preset</span>
-          <select
+          <Select
             value={stage.messageId}
-            onChange={(event) => onChange({ messageId: event.currentTarget.value })}
-            className={SELECT_CLASS}
-          >
-            <option value="">No message</option>
-            {messages.map((message) => (
-              <option key={message.id} value={message.id}>
-                {message.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "No message" },
+              ...messages.map((message) => ({ value: message.id, label: message.name })),
+            ]}
+            size="lg"
+            onChange={(messageId) => onChange({ messageId })}
+          />
         </label>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -311,16 +303,15 @@ export function StageEditor({
           <div className="flex flex-col gap-1.5">
             <span className={LABEL_CLASS}>Transition</span>
             <div className="flex items-center gap-3">
-              <select
+              <Select
                 value={stage.transition}
-                onChange={(event) =>
-                  onChange({ transition: event.currentTarget.value as StageTransition })
-                }
-                className={SELECT_CLASS}
-              >
-                <option value="auto">Automatic</option>
-                <option value="manual">Manual</option>
-              </select>
+                options={[
+                  { value: "auto", label: "Automatic" },
+                  { value: "manual", label: "Manual" },
+                ]}
+                size="lg"
+                onChange={(value) => onChange({ transition: value as StageTransition })}
+              />
               {stage.transition === "auto" ? (
                 <NumberField
                   label="Countdown"

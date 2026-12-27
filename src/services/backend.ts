@@ -36,7 +36,7 @@ export function isControlWindow(): boolean {
 /** Reads application metadata straight from the Rust backend. */
 export async function getAppInfo(): Promise<AppInfo> {
   if (!isTauriRuntime()) {
-    return { name: "app.timer", version: "0.1.0", runtime: "browser-preview" };
+    return { name: "Chimer", version: "0.1.0", runtime: "browser-preview" };
   }
   return invoke<AppInfo>("app_info");
 }

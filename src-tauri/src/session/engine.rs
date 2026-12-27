@@ -26,6 +26,7 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
 
 use crate::display::{DisplayMessage, SessionPresentation};
+use crate::history::HistoryEngine;
 use crate::timer::engine::{wall_now_ms, TimerEngine};
 use crate::timer::state::TimerStatus;
 
@@ -175,13 +176,23 @@ impl SessionEngine {
     pub fn stop(&self, app: &AppHandle) -> Result<SessionSnapshot, String> {
         let wall = wall_now_ms();
 
-        {
+        let active_session_name = {
             let mut machine = self.machine();
+            let snap = machine.snapshot(wall);
+            let current_name = snap.session_id.map(|_| snap.session_name);
             machine.clear(wall);
-        }
+            current_name
+        };
 
         // A session that is stopped must not leave a stray countdown behind.
+        // Record the interrupted stage in history before aborting its timer.
         if let Some(timer) = app.try_state::<TimerEngine>() {
+            let current = timer.current();
+            if matches!(current.status, TimerStatus::Running | TimerStatus::Paused) {
+                if let Some(history) = app.try_state::<HistoryEngine>() {
+                    history.record_stopped(app, &current, active_session_name.as_deref());
+                }
+            }
             let _ = timer.abort(app);
         }
 

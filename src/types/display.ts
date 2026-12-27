@@ -66,6 +66,9 @@ export type DisplayBand = "top" | "center" | "bottom";
 /** Corner the overtime counter is anchored to. */
 export type DisplayCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
+/** Presentation motion when a countdown finishes. */
+export type TimeUpAnimation = "subtle" | "standard" | "strong";
+
 /**
  * Typography for one presentation text element.
  *
@@ -101,6 +104,12 @@ export interface DisplayLayoutConfig {
   showMessages: boolean;
   /** Vertical rhythm multiplier applied to the gaps between elements. */
   spacing: number;
+  /** Scale multiplier applied only to the Display Window's timer-name label. */
+  timerNameScale: number;
+  /** Scale multiplier applied only to the Display Window's overtime badge. */
+  overtimeScale: number;
+  /** Motion style when a countdown completes. */
+  timeUpAnimation: TimeUpAnimation;
   /** Horizontal alignment of the whole presentation. */
   align: DisplayAlign;
 }

@@ -55,13 +55,13 @@ export function MonitorList({
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+        <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
           {error}
         </p>
       ) : null}
 
       {state === "ready" && monitors.length === 1 ? (
-        <p className="rounded-lg border border-[#4a4120] bg-[#241f10] px-3 py-2 text-[12px] text-warning">
+        <p className="rounded-lg border border-warning-soft-border bg-warning-soft px-3 py-2 text-[12px] text-warning">
           Only one display is connected. The presentation window opens on the primary monitor until
           a second display is attached.
         </p>
@@ -82,7 +82,7 @@ export function MonitorList({
                 "flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors duration-150",
                 "disabled:pointer-events-none disabled:opacity-50",
                 selected
-                  ? "border-accent/60 bg-[#191c2b]"
+                  ? "border-accent/60 bg-accent-soft"
                   : "border-border bg-elevated hover:border-border-strong",
               )}
             >

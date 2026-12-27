@@ -20,6 +20,7 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card, CardHeader } from "../ui/Card";
 import { EmptyState } from "../ui/EmptyState";
+import { Select } from "../ui/Menu";
 import {
   changeDevicePermissions,
   changeDeviceRole,
@@ -86,18 +87,19 @@ function PairedDeviceRow({ device, busy }: { device: DeviceView; busy: boolean }
         <RoleBadge role={device.role} />
 
         <div className="flex items-center gap-2">
-          <select
+          <Select
             value={device.role}
+            options={[
+              { value: "controller", label: "Controller" },
+              { value: "display", label: "Display" },
+            ]}
+            size="sm"
+            align="end"
             disabled={busy}
-            onChange={(event) =>
-              void changeDeviceRole(device.id, event.currentTarget.value as DeviceRole)
-            }
-            className="h-8 appearance-none rounded-lg border border-border bg-card px-2 text-[12px] text-text outline-none focus:border-accent/70"
             aria-label="Device role"
-          >
-            <option value="controller">Controller</option>
-            <option value="display">Display</option>
-          </select>
+            className="w-[112px]"
+            onChange={(value) => void changeDeviceRole(device.id, value as DeviceRole)}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -221,7 +223,7 @@ export function DeviceManagerCard() {
 
       <div className="flex flex-col gap-5 px-5 pb-5">
         {!running ? (
-          <p className="rounded-xl border border-border bg-[#141417] px-4 py-3 text-[12px] text-text-muted">
+          <p className="rounded-xl border border-border bg-inset px-4 py-3 text-[12px] text-text-muted">
             The local server is stopped. Start it above to pair devices.
           </p>
         ) : null}

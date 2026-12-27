@@ -9,6 +9,7 @@ import {
   MessageSquareText,
   MonitorPlay,
   Settings2,
+  Wifi,
 } from "lucide-react";
 import DashboardPage from "../pages/Dashboard";
 import TimersPage from "../pages/Timers";
@@ -18,6 +19,7 @@ import SessionsPage from "../pages/Sessions";
 import DisplaySettingsPage from "../pages/DisplaySettings";
 import HistoryPage from "../pages/History";
 import SettingsPage from "../pages/Settings";
+import RemoteAccessPage from "../pages/RemoteAccess";
 
 export type PageId =
   | "dashboard"
@@ -27,7 +29,8 @@ export type PageId =
   | "sessions"
   | "display"
   | "history"
-  | "settings";
+  | "settings"
+  | "remote";
 
 export interface NavItem {
   id: PageId;
@@ -121,6 +124,19 @@ export const NAV_GROUPS: NavGroup[] = [
         description: "Application preferences",
         icon: Settings2,
         page: SettingsPage,
+      },
+    ],
+  },
+  {
+    id: "remote",
+    label: "Remote",
+    items: [
+      {
+        id: "remote",
+        label: "Remote Access",
+        description: "Pair and manage devices on your local network",
+        icon: Wifi,
+        page: RemoteAccessPage,
       },
     ],
   },

@@ -47,7 +47,7 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5">
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-5">
           <SessionRunner />
           <ActiveTimerCard />
@@ -60,6 +60,50 @@ export default function DashboardPage() {
             />
             <div className="px-5 pb-5">
               <QuickActions />
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader
+              icon={<Sparkles size={16} />}
+              eyebrow="Library"
+              title="Timer presets"
+              subtitle="Favourites first, then the most recently used countdowns."
+            />
+            <div className="px-5 pb-5">
+              {featured.length === 0 ? (
+                <EmptyState
+                  icon={<Sparkles size={20} />}
+                  title="No presets yet"
+                  description="Save a timer as a preset to reuse it in examinations, services and presentations."
+                  action={
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setEditing(null);
+                        setFormOpen(true);
+                      }}
+                    >
+                      New preset
+                    </Button>
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {featured.map((preset) => (
+                    <PresetCard
+                      key={preset.id}
+                      preset={preset}
+                      messageName={messageName(preset.defaultMessageId)}
+                      onStart={() => startPreset(preset)}
+                      onFavourite={() => togglePresetFavourite(preset.id)}
+                      onDuplicate={() => duplicatePreset(preset.id)}
+                      onEdit={() => openEditor(preset)}
+                      onDelete={() => removePreset(preset.id)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </Card>
         </div>
@@ -97,50 +141,6 @@ export default function DashboardPage() {
           </Card>
         </div>
       </div>
-
-      <Card>
-        <CardHeader
-          icon={<Sparkles size={16} />}
-          eyebrow="Library"
-          title="Timer presets"
-          subtitle="Favourites first, then the most recently used countdowns."
-        />
-        <div className="px-5 pb-5">
-          {featured.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles size={20} />}
-              title="No presets yet"
-              description="Save a timer as a preset to reuse it in examinations, services and presentations."
-              action={
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    setEditing(null);
-                    setFormOpen(true);
-                  }}
-                >
-                  New preset
-                </Button>
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-              {featured.map((preset) => (
-                <PresetCard
-                  key={preset.id}
-                  preset={preset}
-                  messageName={messageName(preset.defaultMessageId)}
-                  onStart={() => startPreset(preset)}
-                  onFavourite={() => togglePresetFavourite(preset.id)}
-                  onDuplicate={() => duplicatePreset(preset.id)}
-                  onEdit={() => openEditor(preset)}
-                  onDelete={() => removePreset(preset.id)}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </Card>
 
       <PresetFormModal
         open={formOpen}

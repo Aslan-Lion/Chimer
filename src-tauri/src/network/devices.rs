@@ -194,6 +194,7 @@ fn sanitise(role: DeviceRole, permissions: Vec<DevicePermission>) -> Vec<DeviceP
 mod tests {
     use super::*;
     use crate::network::model::DeviceKind;
+    use crate::network::protocol::RemoteAction;
 
     fn device(id: &str, token: &str, role: DeviceRole) -> PairedDevice {
         PairedDevice {
@@ -242,6 +243,40 @@ mod tests {
         let stored = registry.get("device-1").unwrap();
         assert!(stored.permissions.is_empty());
         assert!(!stored.has(DevicePermission::TimerStart));
+
+        // A display is read-only by construction: the newer control capabilities
+        // are refused for it exactly like every other one, even when a record
+        // somehow carries them.
+        assert!(!stored.has(DevicePermission::TimerAdjust));
+        assert!(!stored.has(DevicePermission::ShowMessages));
+    }
+
+    #[test]
+    fn a_default_controller_is_refused_the_opt_in_actions() {
+        // The frontend hides the buttons until the host grants the permission,
+        // but the decision is the host's: the permission an action maps to is
+        // what `handle_command` checks. A device that bypasses the UI therefore
+        // still fails, because it simply does not hold the permission.
+        let mut registry = DeviceRegistry::new();
+        registry.add(device("device-1", "token-1", DeviceRole::Controller)).unwrap();
+        let stored = registry.get("device-1").unwrap();
+
+        for action in [
+            RemoteAction::TimerAdjust { delta_ms: 60_000 },
+            RemoteAction::MessageShow {
+                message_id: "m-1".to_string(),
+            },
+            RemoteAction::MessageHide,
+        ] {
+            assert!(
+                !stored.has(action.permission()),
+                "a freshly paired controller must not hold {:?}",
+                action.permission()
+            );
+        }
+
+        // …while a baseline action the pairing did grant still passes the check.
+        assert!(stored.has(RemoteAction::TimerStart.permission()));
     }
 
     #[test]
@@ -249,6 +284,51 @@ mod tests {
         let mut registry = DeviceRegistry::new();
         registry.add(device("device-1", "token-1", DeviceRole::Controller)).unwrap();
         assert!(registry.get("device-1").unwrap().has(DevicePermission::TimerStart));
+    }
+
+    #[test]
+    fn a_new_controller_does_not_receive_the_opt_in_permissions() {
+        // D-08: pairing must never silently grant the newer capabilities.
+        let mut registry = DeviceRegistry::new();
+        registry.add(device("device-1", "token-1", DeviceRole::Controller)).unwrap();
+
+        let stored = registry.get("device-1").unwrap();
+        assert!(!stored.has(DevicePermission::TimerAdjust));
+        assert!(!stored.has(DevicePermission::ShowMessages));
+        // The baseline capabilities are still granted.
+        assert!(stored.has(DevicePermission::TimerStart));
+    }
+
+    #[test]
+    fn the_opt_in_permissions_can_be_granted_explicitly() {
+        let mut registry = DeviceRegistry::new();
+        registry.add(device("device-1", "token-1", DeviceRole::Controller)).unwrap();
+
+        registry
+            .set_permissions(
+                "device-1",
+                vec![DevicePermission::TimerAdjust, DevicePermission::ShowMessages],
+                0,
+            )
+            .unwrap();
+
+        let stored = registry.get("device-1").unwrap();
+        assert!(stored.has(DevicePermission::TimerAdjust));
+        assert!(stored.has(DevicePermission::ShowMessages));
+    }
+
+    #[test]
+    fn restoring_an_older_record_does_not_add_the_opt_in_permissions() {
+        // A record persisted before TimerAdjust/ShowMessages existed carries
+        // only the older permissions; restoring it must not widen its access.
+        let mut stored = device("device-1", "token-1", DeviceRole::Controller);
+        stored.permissions = vec![DevicePermission::TimerStart];
+        let registry = DeviceRegistry::restore(vec![stored]);
+
+        let restored = registry.get("device-1").unwrap();
+        assert_eq!(restored.permissions, vec![DevicePermission::TimerStart]);
+        assert!(!restored.has(DevicePermission::TimerAdjust));
+        assert!(!restored.has(DevicePermission::ShowMessages));
     }
 
     #[test]

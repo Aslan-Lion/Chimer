@@ -287,6 +287,21 @@ impl TimerMachine {
         }
     }
 
+    /// Read-only snapshot that presents a running timer past its deadline as
+    /// `Completed` without mutating the machine, so concurrent readers never
+    /// swallow the one-time settlement edge in [`Self::settle`].
+    pub fn settled_snapshot(&self, mono_now: Instant, wall_now: i64) -> TimerSnapshot {
+        let mut snap = self.snapshot(mono_now, wall_now);
+        if snap.status == TimerStatus::Running && snap.remaining_ms == 0 {
+            let completed_at = self.deadline_at.unwrap_or(wall_now);
+            snap.status = TimerStatus::Completed;
+            snap.completed_at = Some(completed_at);
+            snap.overtime_ms = (wall_now - completed_at).max(0);
+            snap.progress = 1.0;
+        }
+        snap
+    }
+
     /// Serialisable projection of the current state.
     ///
     /// The wall clock is not needed here: the instant a running countdown is

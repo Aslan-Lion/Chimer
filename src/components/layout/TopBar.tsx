@@ -13,7 +13,7 @@ export function TopBar({ title, description }: TopBarProps) {
     <header className="flex h-[68px] shrink-0 items-center justify-between gap-6 border-b border-border bg-bg px-8">
       <div className="min-w-0">
         <p className="text-[11px] font-medium tracking-[0.14em] text-text-faint uppercase">
-          app.timer
+          Chimer
         </p>
         <h1 className="truncate text-[17px] font-semibold tracking-tight text-text">{title}</h1>
       </div>

@@ -430,7 +430,7 @@ class RemoteClient {
     } catch (error) {
       // A send failure is followed by the socket's own close event; it is
       // logged rather than dropped so the reason is never invisible.
-      console.warn(`[app.timer remote] send failed: ${String(error)}`);
+      console.warn(`[Chimer remote] send failed: ${String(error)}`);
     }
   }
 
@@ -466,7 +466,7 @@ class RemoteClient {
     socket.onopen = () => {
       // TEMPORARY Milestone 6 diagnostics: a phone has no console visible next
       // to it, so the code and reason of every close are also put on screen.
-      console.info(`[app.timer remote] socket open: ${url}`);
+      console.info(`[Chimer remote] socket open: ${url}`);
       this.clearConnectTimer();
       this.attempt = 0;
       this.lastMessageAt = Date.now();
@@ -484,12 +484,12 @@ class RemoteClient {
       // A browser never says *why* a socket failed; the close event that
       // follows carries the code. It is still recorded here so a failure is
       // never invisible in the console.
-      console.warn(`[app.timer remote] socket error: ${url}`);
+      console.warn(`[Chimer remote] socket error: ${url}`);
     };
 
     socket.onclose = (event: CloseEvent) => {
       console.warn(
-        `[app.timer remote] socket closed: code=${event.code} reason=${
+        `[Chimer remote] socket closed: code=${event.code} reason=${
           event.reason || "<none>"
         } clean=${event.wasClean}`,
       );
@@ -556,7 +556,7 @@ class RemoteClient {
     try {
       message = JSON.parse(raw) as ServerMessage;
     } catch (error) {
-      console.warn(`[app.timer remote] ignored an unreadable message: ${String(error)}`);
+      console.warn(`[Chimer remote] ignored an unreadable message: ${String(error)}`);
       return;
     }
 
@@ -670,6 +670,7 @@ class RemoteClient {
         applyRemote({
           presets: message.presets,
           sessions: message.sessions,
+          messages: message.messages,
           libraryRevision: message.revision,
         });
         break;

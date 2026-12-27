@@ -5,10 +5,10 @@ export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "border-border bg-elevated text-text-muted",
-  accent: "border-[#3a4270] bg-[#1b1e33] text-accent",
-  success: "border-[#1f4531] bg-[#10231a] text-success",
-  warning: "border-[#4a4120] bg-[#241f10] text-warning",
-  danger: "border-[#4a2020] bg-[#2a1414] text-danger",
+  accent: "border-accent-soft-border bg-accent-soft text-accent",
+  success: "border-success-soft-border bg-success-soft text-success",
+  warning: "border-warning-soft-border bg-warning-soft text-warning",
+  danger: "border-danger-soft-border bg-danger-soft text-danger",
 };
 
 export interface BadgeProps {

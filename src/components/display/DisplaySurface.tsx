@@ -5,10 +5,12 @@ import type { TimerFormat } from "../../lib/time";
 import {
   auxiliaryFontSize,
   messageFontSize,
+  overtimeFontSize,
   spacingGap,
   surfacePadding,
   timeUpFontSize,
   timerFontSize,
+  timerNameFontSize,
 } from "../../lib/display";
 import { messageFontFamily } from "../../lib/message";
 import type {
@@ -259,7 +261,11 @@ export function DisplaySurface({
       {showTimerName ? (
         <p
           className="max-w-full truncate font-medium tracking-[0.3em] uppercase"
-          style={{ fontSize: auxiliaryFontSize(), color: theme.timerColor, opacity: 0.45 }}
+          style={{
+            fontSize: timerNameFontSize(layout.timerNameScale),
+            color: theme.timerColor,
+            opacity: 0.45,
+          }}
         >
           {scene.timerName}
         </p>
@@ -270,7 +276,11 @@ export function DisplaySurface({
   const timerNode: ReactNode = (
     <div className="flex w-full" style={{ justifyContent: JUSTIFY[timer.align] }}>
       {scene.completed ? (
-        <TimeIsUp className="text-center" style={{ fontSize: timeUpFontSize(timer.scale) }} />
+        <TimeIsUp
+          animation={layout.timeUpAnimation}
+          className="text-center"
+          style={{ fontSize: timeUpFontSize(timer.scale) }}
+        />
       ) : (
         <span
           className="tabnum max-w-full leading-none"
@@ -403,7 +413,7 @@ export function DisplaySurface({
           style={{
             ...cornerStyle(layout.overtimeCorner),
             fontFamily: messageFontFamily(timer.font),
-            fontSize: `calc(${auxiliaryFontSize()} * 1.9)`,
+            fontSize: overtimeFontSize(layout.overtimeScale),
             color: theme.overtimeColor,
             borderColor: theme.overtimeColor,
             backgroundColor: "rgba(0, 0, 0, 0.4)",

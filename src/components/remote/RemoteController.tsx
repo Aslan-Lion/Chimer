@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ChevronRight,
+  Eye,
   Layers,
+  Minus,
   Pause,
   Play,
   Plus,
@@ -12,13 +14,15 @@ import {
   Timer as TimerIcon,
   X,
 } from "lucide-react";
-import type { DevicePermission, RemotePreset, TimerSnapshot } from "../../types";
+import type { DevicePermission, DisplayMessage, RemotePreset, TimerSnapshot } from "../../types";
 import { remoteStore } from "../../stores/remoteStore";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Select } from "../ui/Menu";
 import { ProgressBar } from "../timer/ProgressBar";
 import { DurationInput } from "../timer/DurationInput";
 import { cn } from "../../lib/cn";
+import { readStorage, writeStorage } from "../../lib/storage";
 import type { DurationParts } from "../../lib/time";
 import {
   formatCompactDuration,
@@ -48,12 +52,40 @@ const MAX_DURATION_MS = 99 * 60 * 60 * 1_000;
 /** The host accepts at most this many characters in a timer name (`MAX_TIMER_NAME`). */
 const MAX_NAME_LENGTH = 64;
 
-const SELECT_CLASS =
-  "h-11 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[14px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
+/**
+ * Adjustment amounts the host accepts: a non-zero whole number of minutes. The
+ * same set the desktop Settings page offers, so a phone and the host agree on
+ * what "add time" means.
+ */
+const ADJUSTMENT_MINUTES = [1, 2, 5, 10, 15, 30, 60];
+
+/**
+ * The amount a remote starts with before the operator has ever chosen one. The
+ * approved default is one minute (decision D-05); the operator's last choice is
+ * remembered below so it is the starting point next time.
+ */
+const DEFAULT_ADJUSTMENT_MINUTES = 1;
+
+/**
+ * Where a remote remembers its last chosen adjustment amount.
+ *
+ * This lives in `localStorage`, which on a paired phone is scoped to that
+ * phone's own browser — the host's own adjustment setting is separate and this
+ * never touches it. The value is re-validated against the approved options on
+ * read so a stale or tampered entry cannot select an amount the host refuses.
+ */
+const ADJUSTMENT_STORAGE_KEY = "app-timer.remote.adjustment-minutes";
+
+/** The remembered adjustment amount, or the approved default. */
+function readAdjustmentMinutes(): number {
+  const stored = readStorage<number>(ADJUSTMENT_STORAGE_KEY, DEFAULT_ADJUSTMENT_MINUTES);
+  return ADJUSTMENT_MINUTES.includes(stored) ? stored : DEFAULT_ADJUSTMENT_MINUTES;
+}
 
 export function RemoteController() {
-  const { timer, session, permissions, server, device, presets, sessions } = remoteStore.use();
-  const [section, setSection] = useState<"presets" | "sessions">("presets");
+  const { timer, session, permissions, server, device, presets, sessions, messages, presentation } =
+    remoteStore.use();
+  const [section, setSection] = useState<"presets" | "messages">("presets");
   const [composerOpen, setComposerOpen] = useState(false);
 
   const allowed = (permission: DevicePermission) => permissions.includes(permission);
@@ -81,7 +113,7 @@ export function RemoteController() {
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="flex flex-col gap-4 lg:gap-5">
           {/* ----------------------------------------------------- current timer */}
-          <section className="rounded-2xl border border-border bg-[#101013] p-4 sm:p-5">
+          <section className="rounded-2xl border border-border bg-panel p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2 text-[12px] text-text-faint">
                 <TimerIcon size={14} className="shrink-0" />
@@ -166,6 +198,17 @@ export function RemoteController() {
               </Button>
             </div>
 
+            {/*
+             * Add or remove time. The amount is chosen here and the signed
+             * whole-minute delta is sent to the host, which owns the timer —
+             * this page never edits `remainingMs` itself.
+             */}
+            <TimerAdjuster
+              enabled={allowed("timerAdjust")}
+              hasTimer={hasTimer}
+              onAdjust={(deltaMs) => run("timer.adjust", { deltaMs })}
+            />
+
             <Button
               size="lg"
               block
@@ -198,7 +241,7 @@ export function RemoteController() {
 
           {/* ----------------------------------------------------------- session */}
           {session && session.sessionId !== null ? (
-            <section className="rounded-2xl border border-border bg-[#101013] p-4 sm:p-5">
+            <section className="rounded-2xl border border-border bg-panel p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2 text-[12px] text-text-faint">
                   <Layers size={14} className="shrink-0" />
@@ -245,40 +288,56 @@ export function RemoteController() {
         </div>
 
         {/* ------------------------------------------------------------- library */}
-        <section className="rounded-2xl border border-border bg-[#101013]">
+        <section className="rounded-2xl border border-border bg-panel">
           <div className="flex gap-1 border-b border-border p-2">
             <TabButton active={section === "presets"} onClick={() => setSection("presets")}>
               Timer presets
             </TabButton>
-            <TabButton active={section === "sessions"} onClick={() => setSection("sessions")}>
-              Sessions
+            <TabButton active={section === "messages"} onClick={() => setSection("messages")}>
+              Messages
             </TabButton>
           </div>
 
           <div className="p-2">
             {section === "presets" ? (
-              <LibraryList
-                empty="No timer presets are available on the host."
-                items={presets.map((preset) => ({
-                  id: preset.id,
-                  name: preset.name,
-                  meta: formatCompactDuration(preset.durationMs),
-                }))}
-                disabled={!allowed("presetStart")}
-                disabledHint="The host has not given this device permission to start a preset."
-                onSelect={(id) => run("preset.start", { presetId: id })}
-              />
+              <div className="flex flex-col gap-3">
+                <LibraryList
+                  empty="No timer presets are available on the host."
+                  items={presets.map((preset) => ({
+                    id: preset.id,
+                    name: preset.name,
+                    meta: formatCompactDuration(preset.durationMs),
+                  }))}
+                  disabled={!allowed("presetStart")}
+                  disabledHint="The host has not given this device permission to start a preset."
+                  onSelect={(id) => run("preset.start", { presetId: id })}
+                />
+
+                <div className="border-t border-hairline pt-3">
+                  <p className="px-3 pb-1 text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
+                    Multi-stage
+                  </p>
+                  <LibraryList
+                    empty="No multi-stage sessions are available on the host."
+                    items={sessions.map((session) => ({
+                      id: session.id,
+                      name: session.name,
+                      meta: `${session.stageCount} stage${session.stageCount === 1 ? "" : "s"}`,
+                    }))}
+                    disabled={!allowed("sessionStart")}
+                    disabledHint="The host has not given this device permission to start a multi-stage session."
+                    onSelect={(id) => run("session.start", { sessionId: id })}
+                  />
+                </div>
+              </div>
             ) : (
-              <LibraryList
-                empty="No sessions are available on the host."
-                items={sessions.map((session) => ({
-                  id: session.id,
-                  name: session.name,
-                  meta: `${session.stageCount} stage${session.stageCount === 1 ? "" : "s"}`,
-                }))}
-                disabled={!allowed("sessionStart")}
-                disabledHint="The host has not given this device permission to start a session."
-                onSelect={(id) => run("session.start", { sessionId: id })}
+              <MessagesPanel
+                messages={messages}
+                shownId={presentation.message?.id ?? null}
+                disabled={!allowed("showMessages")}
+                disabledHint="The host has not given this device permission to show messages."
+                onShow={(id) => run("message.show", { messageId: id })}
+                onHide={() => run("message.hide")}
               />
             )}
           </div>
@@ -287,7 +346,7 @@ export function RemoteController() {
 
       <p className="px-1 pb-2 text-center text-[11px] text-text-faint">
         {device?.name ? `${device.name} · ` : ""}
-        {server?.name ?? "app.timer"} {server?.version ? `v${server.version}` : ""}
+        {server?.name ?? "Chimer"} {server?.version ? `v${server.version}` : ""}
       </p>
     </RemoteShell>
   );
@@ -400,7 +459,7 @@ function NewTimerComposer({
   const startDisabled = busy || !canStart || (!matchesLoaded && !canCreate);
 
   return (
-    <section className="rounded-2xl border border-border bg-[#101013] p-4 sm:p-5">
+    <section className="rounded-2xl border border-border bg-panel p-4 sm:p-5">
       <div className="flex items-center gap-2 text-[13px] font-medium text-text">
         <Plus size={15} className="text-accent" />
         New timer
@@ -424,18 +483,18 @@ function NewTimerComposer({
           <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
             Start from a preset
           </span>
-          <select
+          <Select
             value={presetId}
-            onChange={(event) => applyPreset(event.currentTarget.value)}
-            className={SELECT_CLASS}
-          >
-            <option value="">Blank timer</option>
-            {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name} · {formatCompactDuration(preset.durationMs)}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Blank timer" },
+              ...presets.map((preset) => ({
+                value: preset.id,
+                label: `${preset.name} · ${formatCompactDuration(preset.durationMs)}`,
+              })),
+            ]}
+            size="lg"
+            onChange={applyPreset}
+          />
         </label>
 
         <label className="flex flex-col gap-1.5">
@@ -458,7 +517,7 @@ function NewTimerComposer({
         <DurationInput value={duration} onChange={setDuration} />
 
         {/* The duration the operator is about to ask for, before anything is sent. */}
-        <div className="rounded-xl border border-border bg-[#141417] px-3.5 py-3">
+        <div className="rounded-xl border border-border bg-inset px-3.5 py-3">
           <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
             Review
           </span>
@@ -473,12 +532,12 @@ function NewTimerComposer({
         </div>
 
         {error ? (
-          <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+          <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
             {error}
           </p>
         ) : null}
         {note ? (
-          <p className="rounded-lg border border-[#1f4531] bg-[#10231a] px-3 py-2 text-[12px] text-success">
+          <p className="rounded-lg border border-success-soft-border bg-success-soft px-3 py-2 text-[12px] text-success">
             {note}
           </p>
         ) : null}
@@ -525,6 +584,164 @@ function NewTimerComposer({
   );
 }
 
+/**
+ * Add to or remove from the active timer's remaining time.
+ *
+ * The amount picker and the two buttons only ever produce a signed whole-minute
+ * delta and send it as `timer.adjust`; the host applies it through the same
+ * timer engine the desktop control uses. The controls are disabled until the
+ * host has granted `timerAdjust`, and while no timer is loaded there is nothing
+ * to adjust.
+ */
+function TimerAdjuster({
+  enabled,
+  hasTimer,
+  onAdjust,
+}: {
+  enabled: boolean;
+  hasTimer: boolean;
+  onAdjust: (deltaMs: number) => void;
+}) {
+  const [minutes, setMinutes] = useState(readAdjustmentMinutes);
+  const disabled = !enabled || !hasTimer;
+
+  /** Remembers the operator's choice so the next visit starts from it (D-05). */
+  const chooseMinutes = (value: number) => {
+    setMinutes(value);
+    writeStorage(ADJUSTMENT_STORAGE_KEY, value);
+  };
+
+  return (
+    <div className="mt-2 rounded-xl border border-border bg-inset p-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[11px] font-medium tracking-[0.1em] text-text-faint uppercase">
+          Adjust time
+        </span>
+        <label className="flex items-center gap-1.5 text-[12px] text-text-muted">
+          <span className="sr-only">Adjustment amount</span>
+          <Select
+            value={minutes}
+            options={ADJUSTMENT_MINUTES.map((value) => ({
+              value,
+              label: `${value} min`,
+            }))}
+            size="sm"
+            align="end"
+            disabled={disabled}
+            aria-label="Adjustment amount"
+            className="w-[84px]"
+            onChange={(value) => chooseMinutes(Number(value))}
+          />
+        </label>
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Button
+          size="lg"
+          block
+          variant="secondary"
+          icon={<Minus size={16} />}
+          disabled={disabled}
+          onClick={() => onAdjust(-minutes * 60_000)}
+        >
+          Remove {minutes} min
+        </Button>
+        <Button
+          size="lg"
+          block
+          variant="secondary"
+          icon={<Plus size={16} />}
+          disabled={disabled}
+          onClick={() => onAdjust(minutes * 60_000)}
+        >
+          Add {minutes} min
+        </Button>
+      </div>
+
+      {!enabled ? (
+        <p className="mt-2 text-[11px] text-text-faint">
+          The host has not given this device permission to adjust the timer.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Show one of the host's messages on the presentation display, or take it down.
+ *
+ * The list is the host's own message library, mirrored here only so the remote
+ * can name what to show; a `message.show` carries an id the host resolves, so a
+ * remote can never put text of its own on the display. The message currently on
+ * screen is read from the host's `presentation`, not tracked locally.
+ */
+function MessagesPanel({
+  messages,
+  shownId,
+  disabled,
+  disabledHint,
+  onShow,
+  onHide,
+}: {
+  messages: DisplayMessage[];
+  shownId: string | null;
+  disabled: boolean;
+  disabledHint: string;
+  onShow: (id: string) => void;
+  onHide: () => void;
+}) {
+  if (messages.length === 0) {
+    return <p className="px-3 py-6 text-center text-[12px] text-text-muted">No messages are available on the host.</p>;
+  }
+  return (
+    <>
+      <ul className="flex flex-col">
+        {messages.map((message) => {
+          const shown = message.id === shownId;
+          return (
+            <li key={message.id}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onShow(message.id)}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition-colors",
+                  disabled ? "opacity-40" : "hover:bg-hover",
+                )}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-[14px] text-text">{message.name}</span>
+                  <span className="block truncate text-[12px] text-text-faint">{message.text}</span>
+                </span>
+                {shown ? (
+                  <Badge tone="accent">On display</Badge>
+                ) : (
+                  <Eye size={15} className={cn("shrink-0", disabled ? "text-text-faint" : "text-accent")} />
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="p-2">
+        <Button
+          size="lg"
+          block
+          variant="secondary"
+          icon={<X size={16} />}
+          disabled={disabled || shownId === null}
+          onClick={onHide}
+        >
+          Hide message
+        </Button>
+      </div>
+
+      {disabled ? <p className="px-3 pt-1 pb-2 text-[11px] text-text-faint">{disabledHint}</p> : null}
+    </>
+  );
+}
+
 function TabButton({
   active,
   onClick,
@@ -540,7 +757,7 @@ function TabButton({
       onClick={onClick}
       className={cn(
         "h-10 flex-1 rounded-lg text-[13px] font-medium transition-colors",
-        active ? "bg-[#1c1c20] text-text" : "text-text-muted hover:text-text",
+        active ? "bg-hover text-text" : "text-text-muted hover:text-text",
       )}
     >
       {children}
@@ -561,7 +778,7 @@ function CommandErrorBanner() {
   const { commandError } = remoteStore.use();
   if (!commandError) return null;
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-[#4a2020] bg-[#2a1414] px-3.5 py-3 text-[12px] leading-relaxed">
+    <div className="flex items-start gap-2.5 rounded-xl border border-danger-soft-border bg-danger-soft px-3.5 py-3 text-[12px] leading-relaxed">
       <ShieldAlert size={15} className="mt-0.5 shrink-0 text-danger" />
       <div className="min-w-0">
         <p className="text-danger">{commandError.message}</p>
@@ -605,7 +822,7 @@ function LibraryList({
               onClick={() => onSelect(item.id)}
               className={cn(
                 "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition-colors",
-                disabled ? "opacity-40" : "hover:bg-[#18181b]",
+                disabled ? "opacity-40" : "hover:bg-hover",
               )}
             >
               <span className="min-w-0">

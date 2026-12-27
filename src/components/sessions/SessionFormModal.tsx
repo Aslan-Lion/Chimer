@@ -220,7 +220,7 @@ export function SessionFormModal({ open, session, onClose, onStart }: SessionFor
         )}
 
         {error ? (
-          <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+          <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
             {error}
           </p>
         ) : null}

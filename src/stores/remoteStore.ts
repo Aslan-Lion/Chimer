@@ -2,6 +2,7 @@ import type {
   DeviceDescriptor,
   DevicePermission,
   DeviceRole,
+  DisplayMessage,
   PresentationOptions,
   ProtocolError,
   RemotePreset,
@@ -64,6 +65,8 @@ export interface RemoteState {
   presentation: PresentationOptions;
   presets: RemotePreset[];
   sessions: RemoteSession[];
+  /** Operator messages the host published, for the show/hide controls. */
+  messages: DisplayMessage[];
   /** Highest state revision applied; used to drop stale updates. */
   revision: number;
   /** Highest library revision applied. */
@@ -92,6 +95,7 @@ const INITIAL: RemoteState = {
   presentation: DEFAULT_PRESENTATION_OPTIONS,
   presets: [],
   sessions: [],
+  messages: [],
   revision: 0,
   libraryRevision: 0,
   notice: null,

@@ -20,13 +20,13 @@ export function Sidebar() {
           sidebarCollapsed ? "justify-center px-0" : "gap-3 px-4",
         )}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-[#3a4270] bg-[#1b1e33] text-accent">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] border border-accent-soft-border bg-accent-soft text-accent">
           <Timer size={18} />
         </span>
         {!sidebarCollapsed ? (
           <div className="min-w-0">
             <p className="truncate text-[15px] font-semibold tracking-tight text-text">
-              app.timer
+              Chimer
             </p>
             <p className="truncate text-[11px] text-text-faint">Timer management</p>
           </div>
@@ -52,20 +52,35 @@ export function Sidebar() {
                   key={item.id}
                   type="button"
                   title={sidebarCollapsed ? item.label : undefined}
+                  aria-current={active ? "page" : undefined}
                   onClick={() => navigateTo(item.id)}
                   className={cn(
-                    "group relative flex items-center rounded-[10px] text-[13px] font-medium transition-colors duration-150",
-                    sidebarCollapsed ? "h-10 justify-center" : "h-9 gap-3 px-2.5",
-                    active
-                      ? "bg-elevated text-text"
-                      : "text-text-muted hover:bg-[#18181c] hover:text-text",
+                    "group block w-full rounded-lg text-[13px] font-medium transition-colors duration-150",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    sidebarCollapsed ? "h-10 px-1 py-1" : "h-9 px-1 py-0.5",
                   )}
                 >
-                  {active ? (
-                    <span className="absolute top-1/2 left-0 h-5 w-[2px] -translate-y-1/2 rounded-full bg-accent" />
-                  ) : null}
-                  <Icon size={17} className={cn("shrink-0", active && "text-accent")} />
-                  {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                  <span
+                    className={cn(
+                      "relative flex h-full w-full items-center rounded-lg transition-colors duration-150",
+                      sidebarCollapsed ? "justify-center" : "gap-3 pr-2.5 pl-5",
+                      active
+                        ? "bg-elevated text-text group-active:bg-track"
+                        : "bg-transparent text-text-muted group-hover:bg-hover group-hover:text-text group-active:bg-track",
+                    )}
+                  >
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-accent",
+                          sidebarCollapsed ? "left-1" : "left-1.5",
+                        )}
+                      />
+                    ) : null}
+                    <Icon size={17} className={cn("shrink-0", active && "text-accent")} />
+                    {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                  </span>
                 </button>
               );
             })}

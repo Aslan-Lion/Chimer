@@ -4,18 +4,15 @@ import { useAppInfo } from "../hooks/useAppInfo";
 import { useMonitors } from "../hooks/useMonitors";
 import { Card, CardHeader } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
+import { Select } from "../components/ui/Menu";
 import { Toggle } from "../components/ui/Toggle";
-import { NetworkingSettingsCard } from "../components/networking/NetworkingSettingsCard";
-import { DeviceManagerCard } from "../components/networking/DeviceManagerCard";
 import { SOUND_OPTIONS, playSound } from "../lib/sound";
 import { resetSettings, settingsStore, updateSettings } from "../stores/settingsStore";
-import type { InterfaceDensity, MessageSound, StartupBehaviour } from "../types";
+import type { InterfaceDensity, MessageSound, StartupBehaviour, ThemeMode } from "../types";
 import type { TimerFormat } from "../lib/time";
 
-const SELECT_CLASS =
-  "h-10 w-full appearance-none rounded-xl border border-border bg-elevated px-3 text-[13px] text-text outline-none transition-colors duration-150 focus:border-accent/70";
-
 const DENSITIES: InterfaceDensity[] = ["comfortable", "compact"];
+const THEMES: ThemeMode[] = ["dark", "light"];
 const STARTUP: StartupBehaviour[] = ["dashboard", "restore"];
 const FORMATS: TimerFormat[] = ["hh:mm:ss", "mm:ss"];
 const ADJUSTMENT_MINUTES = [1, 2, 5, 10, 15, 30, 60];
@@ -43,64 +40,46 @@ export default function SettingsPage() {
           icon={<SlidersHorizontal size={16} />}
           eyebrow="General"
           title="Startup & behaviour"
-          subtitle="How app.timer behaves when it launches and while running."
+          subtitle="How Chimer behaves when it launches and while running."
         />
         <div className="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-3">
           <Field label="Startup behaviour">
-            <select
+            <Select
               value={settings.general.startupBehaviour}
-              onChange={(event) =>
-                updateSettings("general", {
-                  startupBehaviour: event.currentTarget.value as StartupBehaviour,
-                })
+              options={STARTUP.map((value) => ({
+                value,
+                label: value === "dashboard" ? "Open dashboard" : "Restore last session",
+              }))}
+              onChange={(value) =>
+                updateSettings("general", { startupBehaviour: value as StartupBehaviour })
               }
-              className={SELECT_CLASS}
-            >
-              {STARTUP.map((value) => (
-                <option key={value} value={value}>
-                  {value === "dashboard" ? "Open dashboard" : "Restore last session"}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
           <Field label="Default timer format">
-            <select
+            <Select
               value={settings.general.defaultTimerFormat}
-              onChange={(event) =>
-                updateSettings("general", {
-                  defaultTimerFormat: event.currentTarget.value as TimerFormat,
-                })
+              options={FORMATS.map((value) => ({ value, label: value }))}
+              onChange={(value) =>
+                updateSettings("general", { defaultTimerFormat: value as TimerFormat })
               }
-              className={SELECT_CLASS}
-            >
-              {FORMATS.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
           <Field label="Timer adjustment interval">
-            <select
+            <Select
               value={settings.general.timerAdjustmentMinutes}
-              onChange={(event) =>
-                updateSettings("general", {
-                  timerAdjustmentMinutes: Number(event.currentTarget.value),
-                })
+              options={ADJUSTMENT_MINUTES.map((minutes) => ({
+                value: minutes,
+                label: `${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
+              }))}
+              onChange={(value) =>
+                updateSettings("general", { timerAdjustmentMinutes: Number(value) })
               }
-              className={SELECT_CLASS}
-            >
-              {ADJUSTMENT_MINUTES.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes} {minutes === 1 ? "minute" : "minutes"}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.general.confirmBeforeStopping}
               onChange={(confirmBeforeStopping) =>
@@ -138,27 +117,24 @@ export default function SettingsPage() {
           </Field>
 
           <Field label="Interface density">
-            <select
+            <Select
               value={settings.appearance.density}
-              onChange={(event) =>
-                updateSettings("appearance", {
-                  density: event.currentTarget.value as InterfaceDensity,
-                })
+              options={DENSITIES.map((value) => ({ value, label: value }))}
+              onChange={(value) =>
+                updateSettings("appearance", { density: value as InterfaceDensity })
               }
-              className={SELECT_CLASS}
-            >
-              {DENSITIES.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
           <Field label="Theme">
-            <div className="flex h-10 items-center rounded-xl border border-border bg-elevated px-3 text-[13px] text-text-muted">
-              Dark (only theme)
-            </div>
+            <Select
+              value={settings.appearance.theme}
+              options={THEMES.map((value) => ({
+                value,
+                label: value === "dark" ? "Dark" : "Light",
+              }))}
+              onChange={(value) => updateSettings("appearance", { theme: value as ThemeMode })}
+            />
           </Field>
         </div>
       </Card>
@@ -172,26 +148,22 @@ export default function SettingsPage() {
         />
         <div className="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-3">
           <Field label="Default monitor">
-            <select
+            <Select
               value={settings.display.defaultMonitorKey ?? ""}
-              onChange={(event) =>
-                updateSettings("display", {
-                  defaultMonitorKey: event.currentTarget.value || null,
-                })
+              options={[
+                { value: "", label: "Follow the primary monitor" },
+                ...monitors.map((monitor, index) => ({
+                  value: monitor.key,
+                  label: `${monitor.name ?? `Display ${index + 1}`}${monitor.isPrimary ? " (primary)" : ""}`,
+                })),
+              ]}
+              onChange={(value) =>
+                updateSettings("display", { defaultMonitorKey: value || null })
               }
-              className={SELECT_CLASS}
-            >
-              <option value="">Follow the primary monitor</option>
-              {monitors.map((monitor, index) => (
-                <option key={monitor.key} value={monitor.key}>
-                  {monitor.name ?? `Display ${index + 1}`}
-                  {monitor.isPrimary ? " (primary)" : ""}
-                </option>
-              ))}
-            </select>
+            />
           </Field>
 
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.display.startFullscreen}
               onChange={(startFullscreen) => updateSettings("display", { startFullscreen })}
@@ -200,7 +172,7 @@ export default function SettingsPage() {
             />
           </div>
 
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.display.alwaysOnTop}
               onChange={(alwaysOnTop) => updateSettings("display", { alwaysOnTop })}
@@ -223,7 +195,7 @@ export default function SettingsPage() {
           subtitle="Audio cues for warnings, stage changes and completion."
         />
         <div className="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.notifications.soundsEnabled}
               onChange={(soundsEnabled) => updateSettings("notifications", { soundsEnabled })}
@@ -234,22 +206,14 @@ export default function SettingsPage() {
 
           <Field label="Completion sound">
             <div className="flex items-center gap-2">
-              <select
+              <Select
                 value={settings.notifications.completionSound}
+                options={SOUND_OPTIONS}
                 disabled={!settings.notifications.soundsEnabled}
-                onChange={(event) =>
-                  updateSettings("notifications", {
-                    completionSound: event.currentTarget.value as MessageSound,
-                  })
+                onChange={(value) =>
+                  updateSettings("notifications", { completionSound: value as MessageSound })
                 }
-                className={`${SELECT_CLASS} disabled:pointer-events-none disabled:opacity-40`}
-              >
-                {SOUND_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              />
               <Button
                 size="sm"
                 disabled={!settings.notifications.soundsEnabled}
@@ -261,7 +225,7 @@ export default function SettingsPage() {
             </div>
           </Field>
 
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.notifications.warningSounds}
               disabled={!settings.notifications.soundsEnabled}
@@ -271,7 +235,7 @@ export default function SettingsPage() {
             />
           </div>
 
-          <div className="rounded-xl border border-border bg-[#141417] px-4">
+          <div className="rounded-xl border border-border bg-inset px-4">
             <Toggle
               checked={settings.notifications.stageSounds}
               disabled={!settings.notifications.soundsEnabled}
@@ -289,9 +253,6 @@ export default function SettingsPage() {
           </div>
         </div>
       </Card>
-
-      <NetworkingSettingsCard />
-      <DeviceManagerCard />
 
       <Card>
         <CardHeader

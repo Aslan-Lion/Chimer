@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CheckCircle2, Pause, Play, SkipForward, Square } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { formatDuration } from "../../lib/time";
@@ -10,6 +11,7 @@ import {
 } from "../../stores/sessionStore";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 import { CountdownDisplay } from "../timer/CountdownDisplay";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -31,6 +33,7 @@ export function SessionRunner() {
   const { snapshot, busy: sessionBusy, error } = sessionStore.use();
   const { snapshot: timer, busy: timerBusy } = timerStore.use();
   const { settings } = settingsStore.use();
+  const [confirmStopOpen, setConfirmStopOpen] = useState(false);
 
   if (!snapshot || snapshot.sessionId === null) return null;
 
@@ -43,7 +46,7 @@ export function SessionRunner() {
   const transitionMs = snapshot.transitionCountdownMs ?? 0;
 
   return (
-    <div className="flex flex-col gap-4 rounded-[14px] border border-accent/40 bg-[#141417] p-4">
+    <div className="flex flex-col gap-4 rounded-[14px] border border-accent/40 bg-inset p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-medium tracking-[0.14em] text-text-faint uppercase">
@@ -132,17 +135,50 @@ export function SessionRunner() {
           size="sm"
           icon={<Square size={15} />}
           disabled={busy}
-          onClick={() => void stopSessionRun()}
+          onClick={() => {
+            if (!completed && settings.general.confirmBeforeStopping && timer?.status === "running") {
+              setConfirmStopOpen(true);
+              return;
+            }
+            void stopSessionRun();
+          }}
         >
           {completed ? "Close session" : "Stop session"}
         </Button>
       </div>
 
       {error ? (
-        <p className="rounded-lg border border-[#4a2020] bg-[#2a1414] px-3 py-2 text-[12px] text-danger">
+        <p className="rounded-lg border border-danger-soft-border bg-danger-soft px-3 py-2 text-[12px] text-danger">
           {error}
         </p>
       ) : null}
+
+      <Modal
+        open={confirmStopOpen}
+        onClose={() => setConfirmStopOpen(false)}
+        title="Stop active session?"
+        description={`Stop "${snapshot.sessionName}" on stage ${stageNumber} of ${snapshot.stageCount}?`}
+        width={420}
+        footer={
+          <>
+            <Button onClick={() => setConfirmStopOpen(false)}>Keep running</Button>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                setConfirmStopOpen(false);
+                void stopSessionRun();
+              }}
+            >
+              Stop session
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[13px] text-text-muted">
+          Stage: <span className="font-medium text-text">{snapshot.stageName}</span>
+        </p>
+      </Modal>
     </div>
   );
 }

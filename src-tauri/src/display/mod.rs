@@ -8,9 +8,11 @@
 //!
 //! Rust also owns the *shared* presentation state (the timer format, the message
 //! currently on screen and the complete display style — layout, typography and
-//! colours). The control window pushes it through [`set_presentation_options`];
-//! the display window reads it back with [`presentation_options`] and listens
-//! for [`events::DISPLAY_PRESENTATION_CHANGED`]. This is the same command +
+//! colours). It is written through two channels so they can never clobber one
+//! another: [`set_presentation_options`] owns the timer format and style, and
+//! [`set_display_message`] owns the message slot. The display window reads the
+//! merged document back with [`presentation_options`] and listens for
+//! [`events::DISPLAY_PRESENTATION_CHANGED`]. This is the same command +
 //! broadcast pattern the timer engine reuses in Milestone 3.
 //!
 //! The style is styling, not state: Rust stores and re-broadcasts it untouched
@@ -111,7 +113,7 @@ pub struct DisplayGeometry {
 /// `font` and `animation` are the message library's typography and motion
 /// selections. They default, so a payload written before the library existed
 /// (or one that omits them) still deserialises.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayMessage {
     pub id: String,
@@ -180,6 +182,14 @@ impl DisplayTextStyle {
     }
 }
 
+fn default_one() -> f64 {
+    1.0
+}
+
+fn default_time_up_animation() -> String {
+    "standard".to_string()
+}
+
 /// Where each presentation element sits and what is shown at all.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,6 +205,15 @@ pub struct DisplayLayoutConfig {
     pub show_messages: bool,
     /// Vertical rhythm multiplier applied to the gaps between elements.
     pub spacing: f64,
+    /// Scale multiplier applied only to the Display Window's timer-name label.
+    #[serde(default = "default_one")]
+    pub timer_name_scale: f64,
+    /// Scale multiplier applied only to the Display Window's overtime counter.
+    #[serde(default = "default_one")]
+    pub overtime_scale: f64,
+    /// Completion animation style (`subtle`, `standard`, `strong`).
+    #[serde(default = "default_time_up_animation")]
+    pub time_up_animation: String,
     /// Horizontal alignment of the whole presentation.
     pub align: String,
 }
@@ -212,6 +231,9 @@ impl Default for DisplayLayoutConfig {
             show_progress_bar: true,
             show_messages: true,
             spacing: 1.0,
+            timer_name_scale: 1.0,
+            overtime_scale: 1.0,
+            time_up_animation: "standard".to_string(),
             align: "center".to_string(),
         }
     }
@@ -633,7 +655,7 @@ pub fn open_display_window(
         DISPLAY_WINDOW_LABEL,
         WebviewUrl::App("index.html".into()),
     )
-    .title("app.timer — Display")
+    .title("Chimer — Display")
     .inner_size(options.width.max(MIN_WIDTH), options.height.max(MIN_HEIGHT))
     .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
     .resizable(true)
@@ -993,20 +1015,90 @@ pub fn sync_display(app: &AppHandle) -> Vec<MonitorDescriptor> {
 // Shared presentation state
 // ---------------------------------------------------------------------------
 
-/// Stores the presentation options and broadcasts them to every webview.
+/// Layers a *chrome* push — the timer format and the display style — over a
+/// stored document, carrying the message slot across untouched.
+///
+/// The control window pushes the timer format and style on every unrelated
+/// change (a colour, a layout, the default format). If that replaced the whole
+/// document it would silently clear a message a remote had just put on screen,
+/// which is the conflict this split exists to prevent. Pure, so the rule is
+/// unit-tested directly.
+fn merge_chrome(stored: &PresentationOptions, incoming: PresentationOptions) -> PresentationOptions {
+    PresentationOptions {
+        timer_format: incoming.timer_format,
+        message: stored.message.clone(),
+        style: incoming.style,
+    }
+}
+
+/// Layers a *message* change over a stored document, carrying the timer format
+/// and style across untouched. The counterpart to [`merge_chrome`], and the only
+/// way the message slot is written.
+fn merge_message(
+    stored: &PresentationOptions,
+    message: Option<DisplayMessage>,
+) -> PresentationOptions {
+    PresentationOptions {
+        message,
+        ..stored.clone()
+    }
+}
+
+/// Stores the presentation *chrome* — the timer format and the display style —
+/// and broadcasts the merged options to every webview.
+///
+/// The message currently on screen is deliberately not part of what this writes:
+/// it is owned by [`set_display_message`], which both the control window's
+/// preview and a remote's `message.show` / `message.hide` go through. Keeping
+/// the two channels apart is what stops an unrelated style or timer-format push
+/// from wiping a remotely selected message.
 pub fn set_presentation_options(
     app: &AppHandle,
     options: PresentationOptions,
 ) -> PresentationOptions {
-    {
+    let merged = {
         let runtime = app.state::<DisplayRuntimeState>();
-        if let Ok(mut guard) = runtime.0.lock() {
-            guard.presentation = options.clone();
+        match runtime.0.lock() {
+            Ok(mut guard) => {
+                let next = merge_chrome(&guard.presentation, options);
+                guard.presentation = next.clone();
+                next
+            }
+            Err(_) => options,
         }
-    }
+    };
 
-    let _ = app.emit(events::DISPLAY_PRESENTATION_CHANGED, &options);
-    options
+    let _ = app.emit(events::DISPLAY_PRESENTATION_CHANGED, &merged);
+    merged
+}
+
+/// Replaces the message presented on the display window and broadcasts the
+/// merged options.
+///
+/// This is the single writer of the message slot. A remote's `message.show` /
+/// `message.hide` and the control window's preview both call it, so whichever
+/// sets the message owns it until the other deliberately changes it — an
+/// unrelated style or timer-format update, which travels through
+/// [`set_presentation_options`], can no longer clear it. Rust keeps the merged
+/// document, so the display window still reads one coherent state.
+pub fn set_display_message(
+    app: &AppHandle,
+    message: Option<DisplayMessage>,
+) -> PresentationOptions {
+    let merged = {
+        let runtime = app.state::<DisplayRuntimeState>();
+        match runtime.0.lock() {
+            Ok(mut guard) => {
+                let next = merge_message(&guard.presentation, message);
+                guard.presentation = next.clone();
+                next
+            }
+            Err(_) => merge_message(&PresentationOptions::default(), message),
+        }
+    };
+
+    let _ = app.emit(events::DISPLAY_PRESENTATION_CHANGED, &merged);
+    merged
 }
 
 /// Returns the last options pushed by the control window. The display window
@@ -1127,8 +1219,23 @@ mod tests {
         assert_eq!(options.timer_format, "mm:ss");
         assert!(options.message.is_none());
         assert_eq!(options.style.layout.timer_position, "center");
+        assert_eq!(options.style.layout.timer_name_scale, 1.0);
+        assert_eq!(options.style.layout.overtime_scale, 1.0);
+        assert_eq!(options.style.layout.time_up_animation, "standard");
         assert_eq!(options.style.timer.font, "mono");
         assert_eq!(options.style.message_text.font, "sans");
+    }
+
+    #[test]
+    fn a_layout_without_v2_fields_defaults_cleanly() {
+        let legacy: DisplayLayoutConfig = serde_json::from_str(
+            r#"{"timerPosition":"center","messagePosition":"bottom","progressPosition":"bottom","overtimeCorner":"bottom-right","showSessionInfo":false,"showStageInfo":true,"showTimerName":true,"showProgressBar":true,"showMessages":true,"spacing":1.0,"align":"center"}"#,
+        )
+        .expect("legacy layout loads");
+
+        assert_eq!(legacy.timer_name_scale, 1.0);
+        assert_eq!(legacy.overtime_scale, 1.0);
+        assert_eq!(legacy.time_up_animation, "standard");
     }
 
     #[test]
@@ -1151,5 +1258,75 @@ mod tests {
 
         assert_eq!(message.duration_ms, 8000);
         assert_eq!(message.animation, "zoom");
+    }
+
+    fn note() -> DisplayMessage {
+        DisplayMessage {
+            id: "m1".to_string(),
+            name: "Note".to_string(),
+            text: "Hello".to_string(),
+            font_size: 104.0,
+            color: "#FFFFFF".to_string(),
+            background_color: None,
+            position: "bottom".to_string(),
+            font: "sans".to_string(),
+            animation: "fade".to_string(),
+            duration_ms: 8000,
+        }
+    }
+
+    #[test]
+    fn a_chrome_push_leaves_a_presented_message_untouched() {
+        // A remote selected a message ...
+        let mut stored = PresentationOptions::default();
+        stored.message = Some(note());
+
+        // ... then the operator changes the style or the timer format. The
+        // control window's push carries no message of its own, and it must not
+        // clear the one already on screen.
+        let mut incoming = PresentationOptions::default();
+        incoming.timer_format = "mm:ss".to_string();
+        incoming.style.timer.scale = 1.4;
+
+        let merged = merge_chrome(&stored, incoming);
+
+        assert_eq!(merged.message.as_ref().map(|message| message.id.as_str()), Some("m1"));
+        assert_eq!(merged.timer_format, "mm:ss");
+        assert_eq!(merged.style.timer.scale, 1.4);
+    }
+
+    #[test]
+    fn a_message_push_leaves_the_chrome_untouched() {
+        let mut stored = PresentationOptions::default();
+        stored.timer_format = "mm:ss".to_string();
+        stored.style.timer.scale = 1.4;
+
+        let shown = merge_message(&stored, Some(note()));
+        assert_eq!(shown.message.as_ref().map(|message| message.text.as_str()), Some("Hello"));
+        assert_eq!(shown.timer_format, "mm:ss");
+        assert_eq!(shown.style.timer.scale, 1.4);
+
+        // A hide clears the slot and still leaves the chrome alone.
+        let hidden = merge_message(&shown, None);
+        assert!(hidden.message.is_none());
+        assert_eq!(hidden.timer_format, "mm:ss");
+        assert_eq!(hidden.style.timer.scale, 1.4);
+    }
+
+    #[test]
+    fn a_remote_message_survives_an_unrelated_control_window_push() {
+        // The reported conflict, end to end: a remote shows a message, the
+        // control window then pushes an unrelated style, and the message must
+        // still be on screen afterwards.
+        let mut stored = merge_message(&PresentationOptions::default(), Some(note()));
+
+        let mut chrome = PresentationOptions::default();
+        chrome.style.timer.scale = 2.0;
+        chrome.timer_format = "mm:ss".to_string();
+        stored = merge_chrome(&stored, chrome);
+
+        assert_eq!(stored.message.as_ref().map(|message| message.text.as_str()), Some("Hello"));
+        assert_eq!(stored.timer_format, "mm:ss");
+        assert_eq!(stored.style.timer.scale, 2.0);
     }
 }

@@ -52,7 +52,7 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className="relative w-full overflow-hidden rounded-[20px] border border-border bg-card shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+            className="relative w-full overflow-hidden rounded-[20px] border border-border bg-card shadow-[var(--shadow-dialog)]"
             style={{ maxWidth: width }}
             initial={{ opacity: 0, y: 12, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -78,7 +78,7 @@ export function Modal({
             </div>
 
             {footer ? (
-              <footer className="flex items-center justify-end gap-2 border-t border-border bg-[#141417] px-5 py-4">
+              <footer className="flex items-center justify-end gap-2 border-t border-border bg-inset px-5 py-4">
                 {footer}
               </footer>
             ) : null}

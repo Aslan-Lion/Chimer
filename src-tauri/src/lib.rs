@@ -1,4 +1,4 @@
-//! app.timer — Tauri backend entry point.
+//! Chimer — Tauri backend entry point.
 //!
 //! The module layout mirrors the development milestones so that timer logic,
 //! native window management, persistence and the IPC surface never collapse
@@ -20,6 +20,7 @@ mod commands;
 mod database;
 mod display;
 mod events;
+mod history;
 mod network;
 mod session;
 mod timer;
@@ -48,6 +49,7 @@ const TIMER_TICK_INTERVAL: Duration = Duration::from_millis(250);
 pub fn run() {
     tauri::Builder::default()
         .manage(display::DisplayRuntimeState::default())
+        .manage(history::HistoryEngine::new())
         .manage(timer::TimerEngine::new())
         .manage(session::engine::SessionEngine::new())
         .manage(Arc::new(network::NetworkEngine::new()))
@@ -65,6 +67,7 @@ pub fn run() {
             commands::set_display_presentation,
             commands::move_display_to_monitor,
             commands::set_presentation_options,
+            commands::set_display_message,
             commands::presentation_options,
             commands::session_presentation,
             timer::commands::timer_snapshot,
@@ -96,6 +99,10 @@ pub fn run() {
             network::commands::network_revoke_device,
             network::commands::network_disconnect,
             network::commands::network_set_library,
+            history::history_list,
+            history::history_remove,
+            history::history_clear,
+            history::history_import,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -117,14 +124,15 @@ pub fn run() {
                 });
             }
 
+            // Restore persisted history and session cursor before the timer engine
+            // so any session stage completion recovered during timer startup
+            // retains its session name when appended to history.
+            app.state::<history::HistoryEngine>().initialize(&handle);
+            app.state::<session::engine::SessionEngine>().initialize(&handle);
+
             // Restore the persisted timer before any window can query it, so the
             // first snapshot a window sees is already the recovered one.
             app.state::<timer::TimerEngine>().initialize(&handle);
-
-            // The session cursor is restored straight after: it only records
-            // *which* stage the restored timer belongs to, so the running
-            // stage's remaining time is never re-armed here.
-            app.state::<session::engine::SessionEngine>().initialize(&handle);
 
             // Local networking starts disabled: the paired-device register is
             // restored and the machine's addresses are read, but no listener is
@@ -163,5 +171,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running app.timer");
+        .expect("error while running Chimer");
 }
